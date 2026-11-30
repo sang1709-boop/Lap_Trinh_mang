@@ -37,7 +37,7 @@ public class ServerMain {
         } finally { workers.shutdownNow(); }
     }
 
-    private static void serve(Socket socket, RequestRouter router) {
+    static void serve(Socket socket, RequestRouter router) {
         String reason = "DISCONNECT";
         try (socket; var in = new DataInputStream(socket.getInputStream());
                 var out = new DataOutputStream(socket.getOutputStream())) {
@@ -54,5 +54,3 @@ public class ServerMain {
         }
     }
 }
-
-

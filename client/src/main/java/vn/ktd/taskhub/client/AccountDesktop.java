@@ -72,12 +72,14 @@ public final class AccountDesktop {
         var f=(Form)menu.getSelectedItem();inputs.clear();fields.removeAll();
         if(f!=null)for(String key:f.fields){
             JTextField input=key.toLowerCase(Locale.ROOT).contains("password")||key.equals("confirmation")||key.equals("code")?new JPasswordField(22):new JTextField(22);
+            input.setName(key);
             fields.add(new JLabel(LABEL.get(key)));fields.add(input);inputs.put(key,input);
         }
         fields.revalidate();frame.pack();
     }
     private void disconnect(){authenticated=false;if(socket!=null)try{socket.close();}catch(IOException ignored){}socket=null;}
     private void render(boolean logged,String message){SwingUtilities.invokeLater(()->{
+        if(!frame.isDisplayable()) return;
         if(menu.getItemAt(0)!=(logged?PRIVATE:PUBLIC)[0])menu.setModel(new DefaultComboBoxModel<>(logged?PRIVATE:PUBLIC));
         form();result.setText(message);submit.setEnabled(true);menu.setEnabled(true);
     });}
@@ -136,4 +138,3 @@ public final class AccountDesktop {
         });
     }
 }
-

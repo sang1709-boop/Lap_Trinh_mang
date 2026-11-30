@@ -32,3 +32,12 @@ VALUES ('TV10001','sinhvien@example.edu','fixture thu nghiem',NOW(3));
 
 ## Khi chưa có SMTP
 Các tài khoản active đã có vẫn dùng được để đăng nhập, thử hồ sơ, đổi mật khẩu và nhật ký. Đăng ký/đổi email cần SMTP. Quên mật khẩu luôn hiển thị cùng thông báo dù tài khoản có tồn tại hay không. Khi thư chưa tới, xem terminal server để kiểm tra lỗi SMTP. Máy chủ không in OTP ra terminal.
+
+## Kiểm thử tự động TV1
+Từ thư mục gốc dự án trên Windows có giao diện desktop, đặt JAVA_HOME trỏ tới JDK 17 trở lên. Cần Python 3.9+, MySQL Server 8 cùng mysql.exe, Git for Windows/OpenSSL và các thư viện Maven của dự án (chạy mvn package để tải lần đầu). Có thể đặt MYSQL_BIN, OPENSSL, M2_REPO nếu cài ngoài vị trí mặc định.
+
+```powershell
+py -3 tests/tv1/run.py
+```
+
+Bộ kiểm thử tự biên dịch mã Java, tạo MySQL riêng, chạy SMTP STARTTLS thử và giao tiếp với bộ xử lý server qua TCP trên localhost. Swing mở một cửa sổ để thực hiện đăng nhập, đọc hồ sơ và đăng xuất. Mã thoát 0 và hai dòng PASS cho biết cả phần giao diện và phần nghiệp vụ đều đạt. Bài thử không cần mật khẩu MySQL hay Gmail của nhóm.
