@@ -88,7 +88,7 @@ public final class RequestRouter {
         }
         else if (dbPassword != null && java.util.Set.of("REGISTER","OTP_RESEND","VERIFY_OTP","PROFILE_GET","PROFILE_UPDATE","EMAIL_CHANGE","AUDIT_LIST","AUDIT_EXPORT").contains(action)) {
             try (var db = DriverManager.getConnection(config.getProperty("db.url"),config.getProperty("db.user"),dbPassword)) {
-                var result = new vn.ktd.taskhub.server.feature.account.AccountActions(db,session,request.getAsJsonObject("data")).execute(action);
+                var result = new vn.ktd.taskhub.server.feature.account.AccountActions(db,session,request.getAsJsonObject("data"),config).execute(action);
                 if (result.has("error")) error = result.get("error").getAsString();
                 else response.add("data",result);
             } catch (IllegalArgumentException invalid) { error = invalid.getMessage(); }

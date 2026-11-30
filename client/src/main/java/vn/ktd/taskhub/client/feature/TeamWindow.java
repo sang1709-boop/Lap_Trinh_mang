@@ -22,7 +22,12 @@ public final class TeamWindow extends JDialog {
         });
         for(var e:list){var g=e.getAsJsonObject();groups.addItem(new Group(g.get("group_id").getAsLong(),
                 g.get("name").getAsString(),g.get("member_role").getAsString().equals("leader")));}
-        if(groups.getItemCount()>0){var bar=new JPanel(new FlowLayout(FlowLayout.LEADING));bar.add(new JLabel("Nhóm"));bar.add(groups);add(bar,BorderLayout.NORTH);}
+        var bar=new JPanel(new FlowLayout(FlowLayout.LEADING,16,10));
+        bar.setBackground(Color.WHITE);
+        var brand=new JLabel("KTD Task Hub");
+        brand.setFont(new Font("Segoe UI",Font.BOLD,19));brand.setForeground(new Color(0x2748D8));bar.add(brand);
+        if(groups.getItemCount()>0){bar.add(new JLabel("Nhóm"));bar.add(groups);}
+        add(bar,BorderLayout.NORTH);
         add(tabs);selectGroup();groups.addActionListener(e->selectGroup());
         tabs.addChangeListener(e->{if(tabs.getSelectedComponent()==inbox)inbox.refresh();});
         setSize(1000,650);setLocationRelativeTo(owner);

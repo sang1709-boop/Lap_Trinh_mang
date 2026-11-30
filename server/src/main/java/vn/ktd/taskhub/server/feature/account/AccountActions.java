@@ -12,12 +12,14 @@ import static vn.ktd.taskhub.server.feature.account.Sql.*;
 
 public final class AccountActions {
     private static final SecureRandom RANDOM=new SecureRandom();
+    private final String schoolDomain;
     private final Connection db;
     private final SocketSession session;
     private final JsonObject in;
     private final JsonObject out=new JsonObject();
     private final List<Runnable> messages=new ArrayList<>();
-    public AccountActions(Connection db, SocketSession session,JsonObject in){
+    public AccountActions(Connection db, SocketSession session,JsonObject in,Properties config){
+        this.schoolDomain=config.getProperty("registration.emailDomain","dau.edu.vn").trim();
         this.db=db;this.session=session;this.in=in;
     }
     static String text(JsonObject obj,String key){
@@ -80,16 +82,9 @@ public final class AccountActions {
         String target=actor==null?get("studentId").substring(0,Math.min(12,get("studentId").length())):actor.toString();
         AuditTrail.append(db,session,actor,null,action,"account",target,old,value,reason);
     }
-    private boolean directory(String id,String email)throws SQLException{
-        return number(db,"SELECT COUNT(*) FROM faculty_directory WHERE student_id=? AND school_email=?",id,email)>0;
-    }
     private void register()throws SQLException{
         String id=student(),e=email(),n=name(),dob=birthday(),hash=newHash(id);
-        if(!directory(id,e)){
-            update(db,"INSERT INTO identity_reconciliation(student_id,claimed_email,requested_at) VALUES(?,?,NOW(3))",id,e);
-            out.addProperty("reconciliationId",number(db,"SELECT LAST_INSERT_ID()"));
-            audit("REGISTER_FAIL",null,null,"failed","DIRECTORY_MISMATCH");return;
-        }
+        require(e.substring(e.lastIndexOf('@')+1).equalsIgnoreCase(schoolDomain),"SCHOOL_EMAIL_REQUIRED");
         require(number(db,"SELECT COUNT(*) FROM users WHERE student_id=? OR email=?",id,e)==0,"ACCOUNT_EXISTS");
         update(db,"INSERT INTO registration_requests(student_id,school_email,full_name,birth_date,password_hash,created_at,expires_at) VALUES(?,?,?,?,?,NOW(3),NOW(3)+INTERVAL 24 HOUR)",id,e,n,dob,hash);
         long request=number(db,"SELECT LAST_INSERT_ID()");
@@ -119,6 +114,10 @@ public final class AccountActions {
         update(db,"INSERT INTO otp_challenges(purpose,user_id,registration_id,recipient,code_digest,issued_at,expires_at) VALUES(?,?,?,?,?,NOW(3),NOW(3)+INTERVAL 5 MINUTE)",
             purpose,user,request,e,BCrypt.hashpw(code,BCrypt.gensalt()));
         long challenge=number(db,"SELECT LAST_INSERT_ID()");
+        if(purpose.equals("register")){
+            out.addProperty("challengeId",challenge);
+            out.addProperty("requestId",request);
+        }
         event(id,"otp_issued");
         mail(e,"Mục đích: "+purpose+"\nMã yêu cầu: "+challenge+"\nOTP: "+code+"\nHiệu lực 5 phút.");
     }
@@ -168,7 +167,6 @@ public final class AccountActions {
             out.addProperty("error","INVALID_OTP");return;
         }
         if(purpose.equals("register")){
-            require(directory(id,e),"DIRECTORY_MISMATCH");
             update(db,"INSERT INTO users(student_id,email,full_name,birth_date,password_hash) SELECT student_id,school_email,full_name,birth_date,password_hash FROM registration_requests WHERE request_id=?",row.get("registration_id").getAsLong());
             update(db,"UPDATE registration_requests SET closed_at=NOW(3),close_reason='ACTIVATED' WHERE (student_id=? OR school_email=?) AND closed_at IS NULL",id,e);
             long created=number(db,"SELECT user_id FROM users WHERE student_id=?",id);

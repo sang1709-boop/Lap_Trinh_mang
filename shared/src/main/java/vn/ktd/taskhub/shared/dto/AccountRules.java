@@ -17,14 +17,16 @@ public final class AccountRules {
         }catch(DateTimeException ignored){}
         throw new IllegalArgumentException("BAD_BIRTH_DATE");
     }
-    public static boolean password(String value,String student) {
+    public static boolean[] passwordChecks(String value,String student) {
         int size=value.codePointCount(0,value.length());
-        return size>=8 && size<=32 && value.getBytes(StandardCharsets.UTF_8).length<=72
+        return new boolean[]{size>=8 && size<=32 && value.getBytes(StandardCharsets.UTF_8).length<=72
                 && (student.isEmpty() || !value.toLowerCase(Locale.ROOT).contains(student.toLowerCase(Locale.ROOT)))
-                && value.codePoints().noneMatch(c->Character.isWhitespace(c)||Character.isSpaceChar(c)||Character.isISOControl(c))
-                && value.codePoints().anyMatch(Character::isUpperCase)
-                && value.codePoints().anyMatch(Character::isLowerCase)
-                && value.codePoints().anyMatch(Character::isDigit)
-                && value.codePoints().anyMatch(c->!Character.isLetterOrDigit(c));
+                && value.codePoints().noneMatch(c->Character.isWhitespace(c)||Character.isSpaceChar(c)||Character.isISOControl(c)),
+                value.codePoints().anyMatch(Character::isUpperCase),value.codePoints().anyMatch(Character::isLowerCase),
+                value.codePoints().anyMatch(Character::isDigit),value.codePoints().anyMatch(c->!Character.isLetterOrDigit(c))};
+    }
+    public static boolean password(String value,String student) {
+        for(boolean passed:passwordChecks(value,student))if(!passed)return false;
+        return true;
     }
 }

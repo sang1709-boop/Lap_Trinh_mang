@@ -15,7 +15,9 @@ public final class TeamActions {
     private TeamActions() {}
     public static final Set<String> ACTIONS=Set.of("WORKLOAD_VIEW","WORKLOAD_SUGGEST","WORKLOAD_SIMULATE",
             "CAPACITY_SAVE","PROGRESS_MINE","PROGRESS_GROUP","REPORT_VIEW","REPORT_EXPORT","TASK_ASSIGN_CONFIRM",
-            "NOTIFICATION_SUBSCRIBE","NOTIFICATION_LIST","NOTIFICATION_OPEN","NOTIFICATION_COUNT");
+            "NOTIFICATION_SUBSCRIBE","NOTIFICATION_LIST","NOTIFICATION_OPEN","NOTIFICATION_COUNT",
+            "GROUP_CREATE","GROUP_MEMBERS","GROUP_CHAT_LIST","GROUP_CHAT_SEND","TASK_DETAIL","TASK_LIST","TASK_EDIT","TASK_ARCHIVE","GROUP_DIRECTORY",
+            "GROUP_INVITE","GROUP_RESPOND","GROUP_REVOKE","GROUP_JOIN","GROUP_DECIDE","GROUP_CODE","GROUP_LEAVE","GROUP_ARCHIVE_HISTORY","SCHEDULE_VIEW","SCHEDULE_SLOT");
 
     public static JsonObject run(TeamRequest q,String action) throws SQLException {
         var db=q.db();
@@ -24,6 +26,7 @@ public final class TeamActions {
             JsonObject result=switch(action) {
                 case "WORKLOAD_VIEW","WORKLOAD_SUGGEST","WORKLOAD_SIMULATE","CAPACITY_SAVE" -> Workload.execute(q,action);
                 case "TASK_ASSIGN_CONFIRM" -> AssignmentConfirmation.apply(q);
+                case "TASK_EDIT","TASK_ARCHIVE" -> vn.ktd.taskhub.server.feature.task.TaskChanges.apply(q,action);
                 case "PROGRESS_MINE","PROGRESS_GROUP","REPORT_VIEW" -> Progress.execute(q,action);
                 case "REPORT_EXPORT" -> {
                     var report=ReportExport.generate(q,Progress.execute(q,action));
@@ -31,6 +34,8 @@ public final class TeamActions {
                     yield report;
                 }
                 case "NOTIFICATION_SUBSCRIBE" -> new JsonObject();
+                case "GROUP_CREATE","GROUP_MEMBERS","GROUP_CHAT_LIST","GROUP_CHAT_SEND","TASK_DETAIL","TASK_LIST","SCHEDULE_VIEW","SCHEDULE_SLOT" -> GroupWorkspace.execute(q,action);
+                case "GROUP_DIRECTORY","GROUP_INVITE","GROUP_RESPOND","GROUP_REVOKE","GROUP_JOIN","GROUP_DECIDE","GROUP_CODE","GROUP_LEAVE","GROUP_ARCHIVE_HISTORY" -> GroupMembership.execute(q,action);
                 default -> Inbox.execute(q,action);
             };
             if(result.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length>MessageCodec.MAX_BYTES-512)

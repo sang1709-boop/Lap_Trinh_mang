@@ -16,14 +16,19 @@ public abstract class TeamPanel extends JPanel {
     protected final boolean leader;
     protected TeamPanel(Caller caller,long group,boolean leader) {
         super(new BorderLayout(8,8)); this.caller=caller;this.group=group;this.leader=leader;
-        setBorder(BorderFactory.createEmptyBorder(8,8,8,8));
+        setBackground(new Color(0xF4F6FA));
+        setBorder(BorderFactory.createEmptyBorder(14,16,14,16));
     }
     protected JsonObject input() {var d=new JsonObject();d.addProperty("groupId",group);return d;}
     protected static JButton button(String title,Runnable run) {
-        var b=new JButton(title);b.addActionListener(e->run.run());return b;
+        var b=new JButton(title);
+        vn.ktd.taskhub.client.AccountView.button(b,new Color(0xE8EDFD),new Color(0x1B2F94));
+        b.setBorder(BorderFactory.createEmptyBorder(7,10,7,10));
+        b.addActionListener(e->run.run());return b;
     }
     protected static JPanel line(Object... parts) {
         var p=new JPanel(new FlowLayout(FlowLayout.LEADING));
+        p.setBackground(Color.WHITE);
         for(Object part:parts) p.add(part instanceof Component c?c:new JLabel(part.toString()));
         return p;
     }
@@ -54,7 +59,14 @@ public abstract class TeamPanel extends JPanel {
             this.keys=keys;
             model=new DefaultTableModel(labels,0) {public boolean isCellEditable(int r,int c){return false;}};
             table.setModel(model);table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+            table.setRowHeight(32);table.setShowVerticalLines(false);
+            table.setGridColor(new Color(0xE3E8F0));
+            table.setSelectionBackground(new Color(0xE8EDFD));table.setSelectionForeground(new Color(0x141B2D));
+            table.getTableHeader().setBackground(new Color(0xF4F6FA));
             table.setFillsViewportHeight(true);setViewportView(table);
+            setColumnHeaderView(table.getTableHeader());
+            table.getTableHeader().setPreferredSize(new Dimension(0,36));
+            table.getTableHeader().setFont(table.getFont().deriveFont(Font.BOLD));
             table.setDefaultRenderer(Object.class,new DefaultTableCellRenderer(){
                 public Component getTableCellRendererComponent(JTable t,Object v,boolean selected,boolean focus,int r,int c){
                     var cell=super.getTableCellRendererComponent(t,v,selected,focus,r,c);

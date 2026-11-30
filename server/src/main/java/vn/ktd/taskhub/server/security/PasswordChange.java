@@ -1,8 +1,6 @@
 package vn.ktd.taskhub.server.security;
 
-import java.nio.charset.StandardCharsets;
 import java.sql.*;
-import java.util.Locale;
 import org.mindrot.jbcrypt.BCrypt;
 
 public final class PasswordChange {

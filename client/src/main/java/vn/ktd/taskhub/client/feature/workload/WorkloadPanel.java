@@ -54,6 +54,12 @@ public final class WorkloadPanel extends TeamPanel {
         if(move!=null){d.add("taskId",move.get("taskId"));d.add("fromId",move.get("fromId"));}
         return d;
     }
+    public void prepareTransfer(JsonObject task,JsonObject candidate){
+        move=new JsonObject();move.add("taskId",task.get("task_id"));move.add("fromId",task.get("owner"));
+        title.setText(task.get("title").getAsString());hours.setText(task.get("estimated_hours").getAsString());
+        due.setText(task.get("deadline").getAsString().substring(0,10));receiver.setText(candidate.get("userId").getAsString());
+        simulate();
+    }
     private void refresh(){caller.send("WORKLOAD_VIEW",base(),r->{
         loads.showRows(r.getAsJsonArray("members"));
         if(leader){moves.showRows(r.getAsJsonArray("suggestedMoves"));

@@ -1,0 +1,574 @@
+package vn.ktd.taskhub.client;
+
+import com.google.gson.*;
+import java.awt.*;
+import java.util.function.Consumer;
+import javax.swing.*;
+import vn.ktd.taskhub.client.feature.TeamPanel;
+import vn.ktd.taskhub.client.feature.notification.InboxPanel;
+import vn.ktd.taskhub.client.feature.progress.ProgressPanel;
+import vn.ktd.taskhub.client.feature.workload.WorkloadPanel;
+
+/** Signed-in screens share one navigation bar and the current group. */
+final class WorkspaceView extends JPanel {
+    private enum Page {
+        HOME("Tổng quan"), GROUPS("Nhóm của tôi"), GROUP("Chi tiết nhóm"), TASKS("Công việc"),
+        TASK("Chi tiết công việc"), CHAT("Trao đổi"), PROFILE("Hồ sơ"), INBOX("Thông báo"),
+        WORKLOAD("Phân công và cân bằng tải"), ACCOUNT("Cài đặt tài khoản");
+        final String title;
+        Page(String title){this.title=title;}
+    }
+    private record Group(long id,String name,boolean leader,int memberCount){
+        public String toString(){return name;}
+    }
+    private final JPanel header=new JPanel(new BorderLayout());
+    private final JPanel main=new JPanel(new BorderLayout(0,18));
+    private final JPanel content=new JPanel(new BorderLayout(0,14));
+    private final JPanel nav=new JPanel(new FlowLayout(FlowLayout.LEADING,3,0));
+    private final JComboBox<Group> groups=new JComboBox<>();
+    private final JButton bell=new JButton();
+    private final JButton profileButton;
+    private final TeamPanel.Caller api;
+    private final Consumer<Integer> account;
+    private String name;
+    private final long userId;
+    private boolean updatingGroups;
+    private final JPanel statusBar=actions();
+    private final JLabel context=heading("",13);
+    private final JLabel[] alerts=new JLabel[3];
+    private final JPanel alertPills=actions();
+    private long headerGroup=-1;
+    private final JComponent accountForm;
+    private final InboxPanel inbox;
+    private Page page;
+    private int visit;
+    private JsonObject selectedTask;
+    private JLabel profileMeta;
+
+    WorkspaceView(JsonObject login, TeamPanel.Caller api, Consumer<Integer> account,JComponent accountForm){
+        super(new BorderLayout());
+        this.api=api;this.account=account;this.accountForm=accountForm;
+        name=value(login,"fullName");
+        userId=login.has("userId")?login.get("userId").getAsLong():0;
+        for(var row:login.getAsJsonArray("groups"))groups.addItem(group(row.getAsJsonObject()));
+        groups.addActionListener(e->{if(!updatingGroups)open(page==Page.TASK?Page.TASKS:page);});
+        header.setBackground(Color.WHITE);nav.setOpaque(false);
+        header.setBorder(BorderFactory.createEmptyBorder(12,18,12,18));
+        var logo=AccountView.label("KTD Task Hub   ",19,Font.BOLD,AccountView.INK);
+        var brand=actions();var mark=AccountView.rounded(AccountView.BLUE,AccountView.BLUE,12);
+        var tick=new JLabel("✓");tick.setFont(new Font("Segoe UI Symbol",Font.BOLD,18));tick.setForeground(Color.WHITE);mark.add(tick);
+        mark.setPreferredSize(new Dimension(32,32));brand.add(mark);brand.add(logo);header.add(brand,BorderLayout.WEST);
+        var navScroll=scroll(nav);navScroll.getViewport().setBackground(Color.WHITE);
+        navScroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER);
+        header.add(navScroll);
+        AccountView.button(bell,new Color(0xE8EDFD),AccountView.BLUE);
+        bell.addActionListener(e->open(Page.INBOX));
+        var sessionActions=actions();
+        sessionActions.setOpaque(false);
+        sessionActions.add(bell);
+        profileButton=button(name,()->open(Page.PROFILE));sessionActions.add(AccountView.avatar(name,32));sessionActions.add(profileButton);
+        sessionActions.add(button("Đăng xuất",()->account.accept(7)));
+        header.add(sessionActions,BorderLayout.EAST);
+        badge(login.get("unreadCount").getAsInt());
+        inbox=new InboxPanel(api,this::badge);
+        main.setBackground(AccountView.CANVAS);
+        main.setBorder(BorderFactory.createEmptyBorder(24,28,28,28));
+        content.setOpaque(false);main.add(content);
+        var chrome=new JPanel(new BorderLayout());chrome.add(header,BorderLayout.NORTH);
+        statusBar.setOpaque(true);statusBar.setBackground(new Color(0xF7F8FB));
+        statusBar.setBorder(BorderFactory.createEmptyBorder(2,16,3,8));statusBar.add(context);
+        Color[] bg={new Color(0xE3F5EA),new Color(0xFFF1CC),new Color(0xFDE5E3)};
+        Color[] fg={new Color(0x13693A),new Color(0x7A4B00),new Color(0xA3231B)};
+        for(int i=0;i<3;i++){var pill=AccountView.rounded(bg[i],bg[i],20);
+            alerts[i]=AccountView.label("",13,Font.BOLD,fg[i]);pill.add(alerts[i]);alertPills.add(pill);}
+        statusBar.add(alertPills);
+        header.addComponentListener(new java.awt.event.ComponentAdapter(){
+            public void componentResized(java.awt.event.ComponentEvent event){
+                JPanel target=header.getWidth()>=1260?sessionActions:statusBar;
+                if(alertPills.getParent()!=target){target.add(alertPills,target==sessionActions?0:target.getComponentCount());header.revalidate();statusBar.revalidate();}
+            }
+        });
+        chrome.add(statusBar);add(chrome,BorderLayout.NORTH);
+        var center=new JPanel(null){
+            @Override public void doLayout(){int w=Math.min(getWidth(),1280);main.setBounds((getWidth()-w)/2,0,w,getHeight());}
+        };center.setBackground(AccountView.CANVAS);center.add(main);add(center);
+        open(Page.HOME);
+    }
+    private static Group group(JsonObject row){
+        return new Group(row.get("group_id").getAsLong(),value(row,"name"),"leader".equals(value(row,"member_role")),row.has("member_count")?row.get("member_count").getAsInt():1);
+    }
+    private static String value(JsonObject data,String key){
+        return !data.has(key)||data.get(key).isJsonNull()?"—":data.get(key).getAsString();
+    }
+    void badge(int count){
+        bell.setText("Thông báo ("+count+")");
+    }
+    void refreshNotifications(){
+        if(page==Page.INBOX)inbox.refresh();
+        else api.send("NOTIFICATION_COUNT",new JsonObject(),r->badge(r.get("unreadCount").getAsInt()));
+    }
+    private JButton button(String text,Runnable click){
+        JButton b=new JButton(text);
+        b.putClientProperty("html.disable",true);
+        AccountView.button(b,new Color(0xE8EDFD),AccountView.BLUE);
+        b.addActionListener(e->click.run());return b;
+    }
+    private JPanel card(){
+        JPanel p=AccountView.rounded(Color.WHITE,AccountView.LINE,20);
+        p.setLayout(new BorderLayout(12,12));p.setBorder(BorderFactory.createEmptyBorder(20,22,20,22));
+        return p;
+    }
+    private static JPanel actions(){
+        JPanel p=new JPanel(new FlowLayout(FlowLayout.LEADING,6,3));p.setOpaque(false);return p;
+    }
+    private static JLabel heading(String text,int size){
+        JLabel label=AccountView.label(text,size,Font.BOLD,AccountView.INK);
+        label.putClientProperty("html.disable",true);return label;
+    }
+    private Group current(){return (Group)groups.getSelectedItem();}
+    private void request(String action,JsonObject args,Consumer<JsonObject> done){
+        int expected=visit;
+        api.send(action,args,r->{if(visit==expected)done.accept(r);});
+    }
+    private JsonObject groupArgs(){
+        JsonObject d=new JsonObject();d.addProperty("groupId",current().id);return d;
+    }
+    private void open(Page next){
+        page=next;visit++;
+        nav.removeAll();
+        for(Page item:new Page[]{Page.HOME,Page.TASKS,Page.CHAT,Page.GROUPS}){
+            var b=button(item==Page.GROUPS?"Nhóm":item.title,()->open(item));
+            boolean active=item==next || item==Page.GROUPS&&next==Page.GROUP || item==Page.TASKS&&(next==Page.TASK||next==Page.WORKLOAD) || item==Page.PROFILE&&next==Page.ACCOUNT;
+            b.setBackground(active?new Color(0xE8EDFD):Color.WHITE);nav.add(b);
+        }
+        main.removeAll();content.removeAll();
+        Group active=current();statusBar.setVisible(active!=null);alertPills.setVisible(active!=null);
+        if(active!=null){
+            context.setText(active.name+"    ·    "+active.memberCount+" thành viên    ·    Cảnh báo hạn mỗi 30 phút (UTC+7)    ");
+            if(active.id!=headerGroup){
+                headerGroup=active.id;
+                String[] captions={"An toàn","Sắp hạn","Quá hạn"};
+                for(int i=0;i<3;i++)alerts[i].setText(captions[i]+" —");
+                api.send("TASK_LIST",groupArgs(),r->{if(current()==null||current().id!=active.id)return;
+                    int[] counts=new int[3];for(var entry:r.getAsJsonArray("tasks")){
+                        switch(value(entry.getAsJsonObject(),"threshold")){case "safe"->counts[0]++;case "warning"->counts[1]++;case "overdue"->counts[2]++;}
+                    }
+                    for(int i=0;i<3;i++)alerts[i].setText(captions[i]+" "+counts[i]);
+                });
+            }
+        }else headerGroup=-1;
+        JPanel top=new JPanel(new BorderLayout());top.setOpaque(false);
+        var titles=AccountView.column();
+        String title=switch(next){
+            case GROUP -> current().name;case PROFILE -> name;case TASK -> value(selectedTask,"title");default -> next.title;
+        };
+        if(next==Page.GROUP||next==Page.TASK)titles.add(button(next==Page.GROUP?"Nhóm của tôi  /  Quản lý nhóm":"Công việc  /  TASK-"+value(selectedTask,"task_id"),()->open(next==Page.GROUP?Page.GROUPS:Page.TASKS)));
+        titles.add(heading(title,28));titles.add(Box.createVerticalStrut(4));
+        var subtitle=AccountView.label(switch(next){
+            case HOME,TASKS,GROUP,TASK -> active==null?"Tiến độ và công việc của bạn":active.name+"   ·   "+(active.leader?"Trưởng nhóm":"Thành viên");
+            case GROUPS -> "Vai trò gắn với từng nhóm bạn tham gia.";
+            case CHAT -> "Kênh trò chuyện của nhóm";case PROFILE,ACCOUNT -> "Tài khoản cá nhân";
+            default -> next.title;
+        },14,Font.PLAIN,AccountView.MUTED);titles.add(subtitle);
+        if(next==Page.PROFILE){profileMeta=subtitle;var identity=actions();identity.add(AccountView.avatar(name,60));identity.add(titles);top.add(identity);}
+        else top.add(titles);
+        boolean scoped=switch(next){case HOME,GROUP,TASKS,TASK,CHAT,WORKLOAD->true;default->false;};
+        if(scoped && current()!=null){
+            var picker=actions();picker.add(groups);top.add(picker,BorderLayout.EAST);
+            if(next==Page.TASKS&&active.leader)picker.add(primary("+ Tạo task",()->open(Page.WORKLOAD)));
+        }
+        main.add(top,BorderLayout.NORTH);main.add(content);
+        if(scoped && current()==null && next!=Page.HOME && next!=Page.TASKS){
+            var empty=card();empty.add(heading("Bạn chưa tham gia nhóm nào",20),BorderLayout.NORTH);
+            var line=actions();line.add(button("Đến trang nhóm",()->open(Page.GROUPS)));empty.add(line);content.add(empty,BorderLayout.NORTH);
+        }else switch(next){
+            case HOME -> showHome();
+            case GROUPS -> showGroups();
+            case GROUP -> showGroup();
+            case TASKS -> showTasks();
+            case TASK -> showTask();
+            case CHAT -> showChat();
+            case INBOX -> {content.add(inbox);inbox.refresh();}
+            case WORKLOAD -> content.add(new WorkloadPanel(api,current().id,current().leader));
+            case PROFILE -> showProfile();
+            case ACCOUNT -> content.add(accountForm);
+        }
+        revalidate();repaint();
+    }
+    private JButton primary(String title,Runnable action){
+        var b=button(title,action);b.setBackground(AccountView.BLUE);b.setForeground(Color.WHITE);return b;
+    }
+    private void showHome(){
+        var g=current();
+        content.add(new ProgressPanel(api,g==null?0:g.id,g!=null&&g.leader));
+        if(g==null){
+            var tip=actions();tip.add(new JLabel("Bạn chưa tham gia nhóm nào."));tip.add(primary("Đến trang nhóm",()->open(Page.GROUPS)));
+            content.add(tip,BorderLayout.NORTH);
+        }
+    }
+    private void showGroups(){
+        JPanel wrap=AccountView.column();
+        var controls=new JPanel(new FlowLayout(FlowLayout.TRAILING));controls.setOpaque(false);
+        controls.add(button("Tham gia bằng mã mời",()->{
+            String code=JOptionPane.showInputDialog(this,"Mã mời của nhóm");
+            if(code==null||code.isBlank())return;
+            var d=new JsonObject();d.addProperty("code",code.trim());
+            request("GROUP_JOIN",d,r->open(Page.GROUPS));
+        }));
+        controls.add(primary("+ Tạo nhóm",()->{
+            String name=JOptionPane.showInputDialog(this,"Tên nhóm (3–50 ký tự)");
+            if(name==null)return;
+            var d=new JsonObject();d.addProperty("name",name.trim());
+            request("GROUP_CREATE",d,r->{Group g=group(r);updatingGroups=true;
+                groups.addItem(g);groups.setSelectedItem(g);updatingGroups=false;open(Page.GROUP);});
+        }));
+        content.add(controls,BorderLayout.NORTH);
+        var feed=new JPanel(new BorderLayout());feed.setBackground(AccountView.CANVAS);feed.add(wrap,BorderLayout.NORTH);
+        content.add(scroll(feed));
+        request("GROUP_DIRECTORY",new JsonObject(),data->{
+            Group old=current();updatingGroups=true;groups.removeAllItems();
+            var invitations=card();invitations.add(heading("Lời mời đang chờ phản hồi",18),BorderLayout.NORTH);
+            var pending=AccountView.column();
+            for(var entry:data.getAsJsonArray("invites")){
+                var invite=entry.getAsJsonObject();var row=new JPanel(new BorderLayout());row.setOpaque(false);
+                var details=AccountView.column();details.add(heading(value(invite,"name"),16));
+                details.add(new JLabel(value(invite,"full_name")+" mời bạn · Hết hạn "+value(invite,"expires_at")));row.add(details);
+                var buttons=actions();
+                for(String decision:new String[]{"decline","accept"}){
+                    Runnable respond=()->{var d=new JsonObject();d.add("groupId",invite.get("group_id"));d.add("invitationId",invite.get("invitation_id"));
+                        d.addProperty("decision",decision);request("GROUP_RESPOND",d,r->open(Page.GROUPS));};
+                    buttons.add(decision.equals("accept")?primary("Chấp nhận",respond):button("Từ chối",respond));
+                }
+                row.add(buttons,BorderLayout.EAST);pending.add(row);
+            }
+            if(pending.getComponentCount()==0)pending.add(new JLabel("Chưa có lời mời mới."));
+            invitations.add(pending);wrap.add(invitations);wrap.add(Box.createVerticalStrut(18));
+            var tiles=new JPanel(new GridLayout(0,Math.max(1,Math.min(3,getWidth()/290)),16,16));tiles.setOpaque(false);
+            for(var entry:data.getAsJsonArray("groups")){
+                var row=entry.getAsJsonObject();Group g=group(row);groups.addItem(g);
+                if(old!=null&&old.id==g.id)groups.setSelectedItem(g);
+                var item=card();item.add(heading(g.name,17),BorderLayout.NORTH);
+                var info=AccountView.column();info.add(AccountView.label("Đang hoạt động",13,Font.BOLD,new Color(0x13693A)));
+                info.add(Box.createVerticalStrut(10));info.add(new JLabel((g.leader?"Trưởng nhóm":"Thành viên")+"    "+value(row,"member_count")+" thành viên"));
+                info.add(new JLabel(value(row,"task_count")+" công việc"));item.add(info);
+                var enter=primary("Mở nhóm",()->{updatingGroups=true;groups.setSelectedItem(g);updatingGroups=false;open(Page.GROUP);});
+                enter.setBackground(AccountView.INK);item.add(enter,BorderLayout.SOUTH);tiles.add(item);
+            }
+            updatingGroups=false;
+            for(var entry:data.getAsJsonArray("pending")){
+                var item=card();item.add(heading(value(entry.getAsJsonObject(),"name"),17));
+                item.add(new JLabel("Chờ Trưởng nhóm duyệt"),BorderLayout.SOUTH);tiles.add(item);
+            }
+            for(var entry:data.getAsJsonArray("archived")){
+                var archived=entry.getAsJsonObject();var item=card();item.add(heading(value(archived,"name"),17),BorderLayout.NORTH);
+                item.add(new JLabel("Đã lưu trữ · "+value(archived,"disbanded_at")));
+                item.add(button("Xem lịch sử",()->{var d=new JsonObject();d.add("groupId",archived.get("group_id"));
+                    request("GROUP_ARCHIVE_HISTORY",d,r->{var grid=new TeamPanel.Grid(new String[]{"occurred_at","action","result"},"Thời điểm","Hoạt động","Kết quả");
+                        grid.showRows(r.getAsJsonArray("rows"));JOptionPane.showMessageDialog(this,grid,"Lịch sử nhóm",JOptionPane.PLAIN_MESSAGE);});}),BorderLayout.SOUTH);
+                tiles.add(item);
+            }
+            wrap.add(tiles);wrap.revalidate();wrap.repaint();
+        });
+    }
+    private static JScrollPane scroll(Component child){
+        var pane=new JScrollPane(child);pane.setBorder(null);pane.getViewport().setBackground(Color.WHITE);
+        pane.getVerticalScrollBar().setUnitIncrement(18);return pane;
+    }
+    private void showGroup(){
+        Group g=current();var pages=AccountView.tabs();content.add(pages);
+        var members=card();var grid=new TeamPanel.Grid(new String[]{"full_name","student_id","role","task_count"},"Thành viên","MSSV","Vai trò","Task đang giữ");
+        members.add(grid);
+        var query=new JTextField(20);AccountView.input(query);var role=new JComboBox<>(new String[]{"Tất cả","Trưởng nhóm","Thành viên"});
+        var filters=actions();filters.add(new JLabel("Tìm thành viên"));filters.add(query);filters.add(new JLabel("Vai trò"));filters.add(role);members.add(filters,BorderLayout.NORTH);
+        var split=new JPanel(new BorderLayout(14,0));split.setOpaque(false);split.add(members);
+        pages.addTab("Thành viên",split);
+        request("GROUP_MEMBERS",groupArgs(),data->{
+            var rows=data.getAsJsonArray("members");
+            Runnable apply=()->{var matches=new JsonArray();String term=query.getText().strip().toLowerCase(java.util.Locale.ROOT);
+                for(var entry:rows){var m=entry.getAsJsonObject();String label=value(m,"member_role").equals("leader")?"Trưởng nhóm":"Thành viên";
+                    m.addProperty("role",label);
+                    if((role.getSelectedIndex()==0||label.equals(role.getSelectedItem()))&&(value(m,"full_name")+" "+value(m,"student_id")).toLowerCase(java.util.Locale.ROOT).contains(term))matches.add(m);}
+                grid.showRows(matches);};
+            AccountView.onChange(query,apply);role.addActionListener(e->apply.run());apply.run();
+            if(g.leader){
+                var invite=card();invite.setPreferredSize(new Dimension(292,200));invite.add(heading("Mời thành viên",19),BorderLayout.NORTH);
+                var fields=AccountView.column();fields.add(new JLabel("Email hoặc MSSV"));
+                var target=new JTextField();AccountView.input(target);target.setMaximumSize(new Dimension(Integer.MAX_VALUE,44));fields.add(target);fields.add(Box.createVerticalStrut(10));
+                fields.add(primary("Gửi lời mời",()->{var d=groupArgs();d.addProperty("recipient",target.getText());request("GROUP_INVITE",d,r->open(Page.GROUP));}));
+                fields.add(Box.createVerticalStrut(18));var invites=data.getAsJsonArray("invites");fields.add(heading("Lời mời đang chờ ("+invites.size()+")",15));
+                for(var entry:invites){var i=entry.getAsJsonObject();fields.add(new JLabel(value(i,"email")));
+                    fields.add(button("Thu hồi",()->{var d=groupArgs();d.add("invitationId",i.get("invitation_id"));request("GROUP_REVOKE",d,r->open(Page.GROUP));}));}
+                var anchor=new JPanel(new BorderLayout());anchor.setOpaque(false);anchor.add(fields,BorderLayout.NORTH);invite.add(scroll(anchor));split.add(invite,BorderLayout.EAST);
+                var requests=card();var lines=AccountView.column();
+                for(var entry:data.getAsJsonArray("requests")){
+                    var join=entry.getAsJsonObject();var line=actions();line.add(heading(value(join,"full_name")+" · "+value(join,"student_id"),15));
+                    for(String decision:new String[]{"accept","decline"})line.add(button(decision.equals("accept")?"Duyệt":"Từ chối",()->{
+                        var d=groupArgs();d.add("requestId",join.get("request_id"));d.addProperty("decision",decision);request("GROUP_DECIDE",d,r->open(Page.GROUP));}));
+                    lines.add(line);
+                }
+                if(lines.getComponentCount()==0)lines.add(new JLabel("Chưa có yêu cầu tham gia."));
+                requests.add(lines,BorderLayout.NORTH);pages.addTab("Yêu cầu tham gia",scroll(requests));
+                var settings=card();var settingsBox=AccountView.column();settingsBox.add(heading("Thông tin nhóm",20));
+                var conf=data.getAsJsonObject("settings");settingsBox.add(new JLabel(value(conf,"name")));
+                var code=new JTextField(value(conf,"invite_code"),16);code.setEditable(false);var codeLine=actions();
+                codeLine.add(new JLabel("Mã mời"));codeLine.add(code);codeLine.add(button("Tạo mã mời mới",()->request("GROUP_CODE",groupArgs(),r->code.setText(value(r,"code")))));
+                settingsBox.add(codeLine);settings.add(settingsBox,BorderLayout.NORTH);pages.addTab("Cài đặt nhóm",settings);
+            }else{
+                var leave=button("Rời nhóm",()->{if(JOptionPane.showConfirmDialog(this,"Rời nhóm "+g.name+"?","Rời nhóm",JOptionPane.OK_CANCEL_OPTION)==JOptionPane.OK_OPTION)
+                    request("GROUP_LEAVE",groupArgs(),r->open(Page.GROUPS));});members.add(leave,BorderLayout.SOUTH);
+            }
+            var history=new TeamPanel.Grid(new String[]{"occurred_at","action","result"},"Thời điểm","Hoạt động","Kết quả");pages.addTab("Lịch sử nhóm",history);
+            pages.addChangeListener(e->{if(pages.getSelectedComponent()==history)request("AUDIT_LIST",groupArgs(),r->history.showRows(r.getAsJsonArray("rows")));});
+            split.revalidate();split.repaint();
+        });
+    }
+    private void showTasks(){
+        var panel=new JPanel(new BorderLayout(0,14));panel.setOpaque(false);
+        var filters=card();var query=new JTextField(24);AccountView.input(query);query.getAccessibleContext().setAccessibleName("Tìm theo tên hoặc mã task");
+        var mine=new JCheckBox("Chỉ task của tôi");mine.setOpaque(false);
+        var search=new JPanel(new BorderLayout(10,0));search.setOpaque(false);search.add(new JLabel("Tìm theo tên hoặc mã task"),BorderLayout.WEST);search.add(query);
+        var commands=actions();commands.add(mine);search.add(commands,BorderLayout.EAST);filters.add(search,BorderLayout.NORTH);
+        var grid=new TeamPanel.Grid(new String[]{"title","priorityLabel","task_status","full_name","deadline","limitLabel","progressLabel"},
+                "Task","Ưu tiên","Trạng thái","Người nhận","Hạn chót","Cảnh báo","Tiến độ");
+        Runnable detail=()->{if(grid.selected()!=null){selectedTask=grid.selected();open(Page.TASK);}};
+        grid.onOpen(detail);
+        var board=new JPanel(new GridLayout(1,0,8,0));board.setBackground(AccountView.CANVAS);
+        var views=AccountView.tabs();views.addTab("Bảng",grid);views.addTab("Kanban",scroll(board));panel.add(views);
+        var bar=actions();var count=heading("Đang tải công việc…",14);bar.add(count);bar.add(button("Mở chi tiết",detail));
+        if(current()!=null)bar.add(button("Phân công và cân bằng tải",()->open(Page.WORKLOAD)));
+        else bar.add(button("Đến trang nhóm",()->open(Page.GROUPS)));
+        panel.add(bar,BorderLayout.SOUTH);
+        String[][] labels={{"Tất cả","Chưa thực hiện","Đang thực hiện","Hoàn thành","Đã hủy"},{"Tất cả","Cao","Trung bình","Thấp"},{"Tất cả","Đơn giản","Nhiều giai đoạn"},{"Tất cả","An toàn","Sắp hạn","Quá hạn"}};
+        String[][] codes={{"","not_started","in_progress","completed","cancelled"},{"","high","medium","low"},{"","simple","multi_stage"},{"","safe","warning","overdue"}};
+        String[] keys={"task_status","priority","task_type","threshold"},captions={"Trạng thái","Ưu tiên","Loại","Hạn chót"};
+        int[] selected={0,0,0,0};var all=new JsonArray();
+        Runnable apply=()->{
+            var visible=new JsonArray();String term=query.getText().trim().toLowerCase(java.util.Locale.ROOT);
+            for(var entry:all){
+                var t=entry.getAsJsonObject();boolean match=(value(t,"title")+" task-"+value(t,"task_id")).toLowerCase(java.util.Locale.ROOT).contains(term);
+                for(int i=0;i<keys.length;i++)if(selected[i]!=0&&!codes[i][selected[i]].equals(value(t,keys[i])))match=false;
+                if(mine.isSelected()&&!Long.toString(userId).equals(value(t,"owner")))match=false;
+                if(match)visible.add(t);
+            }
+            grid.showRows(visible);count.setText(visible.size()+" task");board.removeAll();
+            for(int i=1;i<codes[0].length;i++){
+                var lane=card();lane.add(heading(labels[0][i],15),BorderLayout.NORTH);var items=AccountView.column();
+                for(var entry:visible){var t=entry.getAsJsonObject();if(codes[0][i].equals(value(t,"task_status"))){
+                    items.add(button(value(t,"title"),()->{selectedTask=t;open(Page.TASK);}));items.add(Box.createVerticalStrut(6));}}
+                lane.add(items);board.add(lane);
+            }
+            board.revalidate();board.repaint();
+        };
+        var chips=new JPanel(new GridLayout(0,getWidth()>=1100?2:1,8,3));chips.setOpaque(false);
+        var resets=new java.util.ArrayList<Runnable>();
+        for(int i=0;i<keys.length;i++){
+            final int axis=i;var line=new JPanel(new FlowLayout(FlowLayout.LEADING,3,2));line.setOpaque(false);line.add(new JLabel(captions[i]));
+            var choices=new JButton[labels[i].length];
+            Runnable paint=()->{for(int j=0;j<choices.length;j++){
+                boolean active=selected[axis]==j;choices[j].setBackground(active?AccountView.INK:AccountView.CANVAS);
+                choices[j].setForeground(active?Color.WHITE:AccountView.INK);}};
+            for(int j=0;j<choices.length;j++){
+                final int option=j;var choice=button(labels[i][j],()->{selected[axis]=option;paint.run();apply.run();});
+                choice.setFont(choice.getFont().deriveFont(12f));choice.setBorder(BorderFactory.createEmptyBorder(7,6,7,6));
+                choices[j]=choice;line.add(choice);
+            }
+            paint.run();chips.add(line);resets.add(()->{selected[axis]=0;paint.run();});
+        }
+        commands.add(button("Xóa bộ lọc",()->{query.setText("");mine.setSelected(false);resets.forEach(Runnable::run);apply.run();}));
+        AccountView.onChange(query,apply);mine.addActionListener(e->apply.run());filters.add(chips);
+        panel.add(filters,BorderLayout.NORTH);content.add(panel);
+        if(current()==null){apply.run();return;}
+        request("TASK_LIST",groupArgs(),r->{for(var entry:r.getAsJsonArray("tasks")){
+            var t=entry.getAsJsonObject();
+            t.addProperty("progressLabel",t.has("pct")&&!t.get("pct").isJsonNull()?value(t,"pct")+"%":"—");
+            t.addProperty("priorityLabel",switch(value(t,"priority")){case "high"->"Cao";case "low"->"Thấp";default->"Trung bình";});
+            t.addProperty("limitLabel",switch(value(t,"threshold")){case "safe"->"An toàn";case "warning"->"Sắp hạn";case "overdue"->"Quá hạn";default->"—";});
+            all.add(t);}apply.run();});
+    }
+    private void showTask(){
+        var panel=card();panel.add(heading("Thông tin công việc",20),BorderLayout.NORTH);
+        var info=AccountView.column();var titleRow=actions();titleRow.add(heading(value(selectedTask,"title"),20));info.add(titleRow);
+        var tags=actions();tags.add(new JLabel(value(selectedTask,"task_type").equals("multi_stage")?"Nhiều giai đoạn":"Đơn giản"));
+        tags.add(heading("Ưu tiên "+value(selectedTask,"priorityLabel"),13));info.add(tags);
+        int phase=switch(value(selectedTask,"task_status")){case "not_started"->0;case "in_progress"->1;case "completed"->2;default->-1;};
+        var phases=new JPanel(new GridLayout(1,3,5,0));phases.setOpaque(false);
+        String[] phaseLabels={"1. Chưa thực hiện","2. Đang thực hiện","3. Hoàn thành"};
+        for(int i=0;i<3;i++){var step=new JLabel(phaseLabels[i]);
+            step.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(3,0,0,0,i<=phase?AccountView.BLUE:AccountView.LINE),BorderFactory.createEmptyBorder(5,0,8,0)));
+            phases.add(step);}
+        info.add(phases);
+        var metrics=new JPanel(new GridLayout(1,3,10,0));metrics.setOpaque(false);
+        for(String[] pair:new String[][]{{"Giờ dự kiến","estimated_hours"},{"Hạn chót","deadline"},{"Người phụ trách","full_name"}}){
+            var cell=AccountView.column();
+            cell.add(new JLabel(pair[0]));cell.add(heading(value(selectedTask,pair[1]),14));
+            metrics.add(cell);
+        }info.add(metrics);info.add(Box.createVerticalStrut(8));
+        var sections=AccountView.tabs();
+        var stages=new TeamPanel.Grid(new String[]{"title","task_status","estimated_hours"},"Công đoạn","Trạng thái","Giờ dự kiến");
+        sections.addTab("Công đoạn",stages);
+        var evidence=new TeamPanel.Grid(new String[]{"version_no","file_name","submitted_at","review_status"},"Phiên bản","Tệp","Thời gian nộp","Trạng thái");
+        var history=new TeamPanel.Grid(new String[]{"changed_at","full_name","new_status"},"Thời điểm","Người cập nhật","Trạng thái");
+        sections.addTab("Minh chứng",evidence);sections.addTab("Lịch sử",history);
+        var description=new JTextArea();description.setEditable(false);description.setLineWrap(true);description.setWrapStyleWord(true);
+        var comments=new JTextArea();comments.setEditable(false);comments.setLineWrap(true);comments.setWrapStyleWord(true);
+        sections.addTab("Mô tả",scroll(description));sections.addTab("Bình luận",scroll(comments));
+        var d=groupArgs();d.add("taskId",selectedTask.get("task_id"));
+        request("TASK_DETAIL",d,r->{
+            if(current().leader){
+                var edit=button("Sửa task",()->{
+                    var title=new JTextField(value(r,"title"),24);var body=new JTextArea(r.get("description").isJsonNull()?"":value(r,"description"),4,24);
+                    var priority=new JComboBox<>(new String[]{"Cao","Trung bình","Thấp"});String[] levels={"high","medium","low"};
+                    priority.setSelectedIndex(java.util.List.of(levels).indexOf(value(r,"priority")));body.setLineWrap(true);
+                    var fields=AccountView.column();fields.add(new JLabel("Tên công việc"));fields.add(title);fields.add(new JLabel("Mô tả"));
+                    fields.add(scroll(body));fields.add(new JLabel("Ưu tiên"));fields.add(priority);
+                    if(JOptionPane.showConfirmDialog(this,fields,"Sửa công việc",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+                    var editData=d.deepCopy();editData.add("version",r.get("version"));editData.addProperty("title",title.getText());editData.addProperty("description",body.getText());
+                    editData.addProperty("priority",levels[priority.getSelectedIndex()]);request("TASK_EDIT",editData,ok->open(Page.TASKS));
+                });
+                var archive=button("Xóa",()->{
+                    if(JOptionPane.showConfirmDialog(this,"Xóa công việc này và các công đoạn chưa bắt đầu?","Xóa công việc",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+                    var arg=d.deepCopy();arg.add("version",r.get("version"));request("TASK_ARCHIVE",arg,ok->open(Page.TASKS));
+                });
+                archive.setForeground(new Color(0xA3231B));boolean editable=value(selectedTask,"task_status").equals("not_started");
+                edit.setEnabled(editable);archive.setEnabled(editable);titleRow.add(edit);titleRow.add(archive);titleRow.revalidate();
+            }
+            stages.showRows(r.getAsJsonArray("stages"));
+            history.showRows(r.getAsJsonArray("history"));evidence.showRows(r.getAsJsonArray("evidence"));
+            description.setText(value(r,"description"));var entries=new StringBuilder();
+            for(var entry:r.getAsJsonArray("comments")){
+                var c=entry.getAsJsonObject();entries.append(value(c,"full_name")).append("\n").append(value(c,"body")).append("\n\n");
+            }
+            comments.setText(entries.length()==0?"Chưa có bình luận.":entries.toString());comments.setCaretPosition(0);
+        });
+        panel.add(info,BorderLayout.NORTH);
+        panel.add(sections);var bar=actions();bar.add(button("Danh sách công việc",()->open(Page.TASKS)));
+        panel.add(bar,BorderLayout.SOUTH);
+        var side=card();side.add(heading("Phân công và cân bằng tải",18),BorderLayout.NORTH);
+        var loads=AccountView.column();var anchor=new JPanel(new BorderLayout());anchor.setOpaque(false);anchor.add(loads,BorderLayout.NORTH);side.add(scroll(anchor));
+        side.add(primary("Xem phân công",()->open(Page.WORKLOAD)),BorderLayout.SOUTH);
+        var split=new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,panel,side);split.setResizeWeight(.62);split.setBorder(null);content.add(split);
+        var week=groupArgs();week.addProperty("date",java.time.LocalDate.now().toString());week.addProperty("period","week");
+        request("WORKLOAD_VIEW",week,r->{for(var entry:r.getAsJsonArray("members")){
+            var m=entry.getAsJsonObject();loads.add(heading(value(m,"name"),15));var load=new JProgressBar(0,100);
+            if(m.has("loadPct")&&!m.get("loadPct").isJsonNull())load.setValue(m.get("loadPct").getAsInt());
+            loads.add(load);loads.add(new JLabel(value(m,"usedHours")+" giờ đã phân / "+value(m,"capacity")+" giờ rảnh"));loads.add(Box.createVerticalStrut(12));
+        }
+            if(current().leader){
+                var suggestions=AccountView.column();
+                loads.add(heading("Gợi ý người phù hợp",16));loads.add(button("Tìm người nhận",()->{
+                    var t=stages.selected()!=null?stages.selected():selectedTask;
+                    if(!value(t,"task_type").equals("simple")||!value(t,"task_status").equals("not_started")||value(t,"owner").equals("—")){
+                        JOptionPane.showMessageDialog(this,"Chọn công đoạn đã có người nhận và chưa bắt đầu để mô phỏng chuyển việc.");return;}
+                    var draft=week.deepCopy();draft.add("hours",t.get("estimated_hours"));draft.addProperty("deadline",value(t,"deadline").substring(0,10));
+                    request("WORKLOAD_SUGGEST",draft,reply->{suggestions.removeAll();
+                        for(var e:reply.getAsJsonArray("candidates")){var m=e.getAsJsonObject();if(value(m,"userId").equals(value(t,"owner")))continue;
+                            suggestions.add(button(value(m,"name")+" · "+value(m,"score")+" điểm",()->{
+                                open(Page.WORKLOAD);((WorkloadPanel)content.getComponent(0)).prepareTransfer(t,m);
+                            }));
+                        }if(suggestions.getComponentCount()==0)suggestions.add(new JLabel("Chưa có người nhận phù hợp."));
+                        suggestions.revalidate();suggestions.repaint();
+                    });
+                }));loads.add(suggestions);
+            }
+            loads.revalidate();loads.repaint();});
+    }
+    private void showChat(){
+        var panel=card();var bar=actions();bar.add(heading(current().name,18));
+        var messages=AccountView.column();var history=scroll(messages);
+        Consumer<JsonObject> display=r->{var rows=r.getAsJsonArray("messages");messages.removeAll();
+            if(rows.isEmpty())messages.add(new JLabel("Chưa có tin nhắn trong nhóm."));
+            for(int i=rows.size()-1;i>=0;i--){
+                var m=rows.get(i).getAsJsonObject();
+                messages.add(heading(value(m,"full_name")+"   ·   "+value(m,"created_at"),13));
+                var bubble=new JTextArea(value(m,"body"));bubble.setEditable(false);
+                bubble.setLineWrap(true);bubble.setWrapStyleWord(true);bubble.setColumns(28);
+                bubble.setFont(new Font("Segoe UI",Font.PLAIN,15));bubble.setBackground(new Color(0xEEF1F7));
+                bubble.setBorder(BorderFactory.createEmptyBorder(8,12,8,12));bubble.setAlignmentX(LEFT_ALIGNMENT);
+                bubble.setMaximumSize(new Dimension(Integer.MAX_VALUE,bubble.getPreferredSize().height));
+                messages.add(bubble);messages.add(Box.createVerticalStrut(12));
+            }
+            messages.revalidate();messages.repaint();
+            SwingUtilities.invokeLater(()->history.getVerticalScrollBar().setValue(history.getVerticalScrollBar().getMaximum()));
+        };
+        bar.add(button("Làm mới",()->request("GROUP_CHAT_LIST",groupArgs(),display)));panel.add(bar,BorderLayout.NORTH);
+        panel.add(history);var compose=new JPanel(new BorderLayout(8,0));compose.setOpaque(false);
+        var draft=new JTextField();draft.getAccessibleContext().setAccessibleName("Tin nhắn");compose.add(draft);
+        JButton send=button("Gửi",()->{
+            String body=draft.getText().trim();if(body.isEmpty()||body.length()>1000){JOptionPane.showMessageDialog(this,"Nhập từ 1 đến 1000 ký tự.");return;}
+            var d=groupArgs();d.addProperty("body",body);request("GROUP_CHAT_SEND",d,r->{
+                if(draft.getText().trim().equals(body))draft.setText("");display.accept(r);
+            });
+        });
+        draft.addActionListener(e->send.doClick());compose.add(send,BorderLayout.EAST);
+        panel.add(compose,BorderLayout.SOUTH);content.add(panel);request("GROUP_CHAT_LIST",groupArgs(),display);
+    }
+    private void showProfile(){
+        var tabs=AccountView.tabs();var panel=card();
+        panel.add(heading("Thông tin cá nhân",20),BorderLayout.NORTH);
+        JPanel form=new JPanel(new GridLayout(2,2,16,16));form.setOpaque(false);
+        var full=new JTextField();var student=new JTextField();var email=new JTextField();var birth=new JTextField();
+        int index=0;String[] labels={"Họ và tên (2–100 ký tự)","MSSV","Email","Ngày sinh (dd/MM/yyyy)"};
+        for(var field:new JTextField[]{full,student,email,birth}){
+            AccountView.input(field);
+            var box=new JPanel(new BorderLayout(0,6));box.setOpaque(false);var label=heading(labels[index++],14);
+            label.setLabelFor(field);box.add(label,BorderLayout.NORTH);box.add(field);form.add(box);
+        }
+        student.setEditable(false);email.setEditable(false);student.setBackground(AccountView.CANVAS);
+        panel.add(form);
+        var line=actions();((FlowLayout)line.getLayout()).setAlignment(FlowLayout.TRAILING);line.add(button("Đổi email",()->{open(Page.ACCOUNT);account.accept(2);}));
+        var save=primary("Lưu thay đổi",()->{
+            try{vn.ktd.taskhub.shared.dto.AccountRules.birthDate(birth.getText().strip());}
+            catch(IllegalArgumentException ex){JOptionPane.showMessageDialog(this,"Nhập ngày sinh theo dạng dd/MM/yyyy, đủ 16 tuổi.");return;}
+            var d=new JsonObject();d.addProperty("fullName",full.getText().trim());d.addProperty("birthDate",birth.getText().trim());
+            request("PROFILE_UPDATE",d,r->{name=value(r.getAsJsonObject("profile"),"full_name");profileButton.setText(name);open(Page.PROFILE);
+                JOptionPane.showMessageDialog(this,"Đã lưu thay đổi.");});
+        });
+        save.setEnabled(false);line.add(save);panel.add(line,BorderLayout.SOUTH);
+        var info=new JPanel(new BorderLayout());info.setBackground(AccountView.CANVAS);info.add(panel,BorderLayout.NORTH);
+        tabs.addTab("Thông tin",info);
+        var security=card();security.add(heading("Bảo mật tài khoản",20),BorderLayout.NORTH);
+        var options=actions();
+        for(int i:new int[]{4,2,3}){final int action=i;
+            options.add(button(i==4?"Đổi mật khẩu":i==2?"Đổi email":"Xác minh email",()->{open(Page.ACCOUNT);account.accept(action);}));}
+        security.add(options);tabs.addTab("Bảo mật",security);
+        var schedule=card();schedule.add(heading("Khung giờ có thể làm việc",20),BorderLayout.NORTH);
+        tabs.addTab("Lịch rảnh",schedule);
+        var logs=card();var list=new TeamPanel.Grid(new String[]{"occurred_at","action","target_type","result"},"Thời điểm","Hoạt động","Đối tượng","Kết quả");
+        logs.add(list);logs.add(button("Tra cứu và xuất nhật ký",()->{open(Page.ACCOUNT);account.accept(5);}),BorderLayout.SOUTH);
+        tabs.addTab("Hoạt động của tôi",logs);
+        tabs.addChangeListener(e->{if(tabs.getSelectedComponent()==logs)request("AUDIT_LIST",new JsonObject(),r->list.showRows(r.getAsJsonArray("rows")));
+            if(tabs.getSelectedComponent()==schedule){
+                if(current()==null)schedule.add(new JLabel("Tham gia nhóm để khai báo lịch rảnh."));
+                else request("SCHEDULE_VIEW",groupArgs(),r->renderSchedule(schedule,r));}
+        });
+        content.add(tabs);
+        request("PROFILE_GET",new JsonObject(),r->{var p=r.getAsJsonObject("profile");
+            full.setText(value(p,"full_name"));student.setText(value(p,"student_id"));email.setText(value(p,"email"));
+            profileMeta.setText("MSSV "+student.getText()+(current()==null?"":" · "+(current().leader?"Trưởng nhóm ":"Thành viên ")+current().name));
+            String date=value(p,"birth_date");
+            try{date=java.time.LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));}catch(java.time.DateTimeException ignored){}
+            birth.setText(date);save.setEnabled(true);
+        });
+    }
+    private void renderSchedule(JPanel panel,JsonObject data){
+        panel.removeAll();panel.add(heading("Khung giờ có thể làm việc · "+current().name,20),BorderLayout.NORTH);
+        var grid=new JPanel(new GridLayout(7,8,6,6));grid.setOpaque(false);grid.add(new JLabel());
+        for(String day:new String[]{"T2","T3","T4","T5","T6","T7","CN"})grid.add(heading(day,14));
+        var slots=data.getAsJsonArray("slots");int minutes=0;
+        for(var e:slots){var r=e.getAsJsonObject();minutes+=r.get("end_minute").getAsInt()-r.get("start_minute").getAsInt();}
+        for(int start:new int[]{420,540,780,900,1140,1260}){
+            grid.add(new JLabel(String.format("%02d–%02dh",start/60,start/60+2)));
+            for(int day=0;day<7;day++){
+                boolean filled=false;
+                for(var e:slots){var r=e.getAsJsonObject();if(r.get("weekday").getAsInt()==day&&r.get("start_minute").getAsInt()==start&&r.get("end_minute").getAsInt()==start+120)filled=true;}
+                final int weekday=day;final boolean enabled=!filled;
+                var cell=button(filled?"Rảnh":"—",()->{var d=groupArgs();d.addProperty("day",weekday);d.addProperty("start",start);d.addProperty("enabled",enabled);
+                    request("SCHEDULE_SLOT",d,r->renderSchedule(panel,r));});
+                if(filled){cell.setBackground(AccountView.BLUE);cell.setForeground(Color.WHITE);}grid.add(cell);
+            }
+        }
+        grid.setPreferredSize(new Dimension(540,260));var anchor=new JPanel(new BorderLayout());anchor.setOpaque(false);anchor.add(grid,BorderLayout.NORTH);
+        panel.add(anchor);panel.add(new JLabel("Tổng lịch rảnh trong tuần: "+(minutes/60.0)+" giờ. Bấm vào một ô để cập nhật."),BorderLayout.SOUTH);
+        panel.revalidate();panel.repaint();
+    }
+}

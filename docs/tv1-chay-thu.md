@@ -13,17 +13,11 @@ KTD_SMTP_PASSWORD=mat-khau-ung-dung
 KTD_MAIL_FROM=taskhub@example.edu
 ```
 
-Để thử đăng ký, người quản trị nhập một bản ghi danh mục khoa vào CSDL thử. Thay địa chỉ ví dụ bằng hộp thư bạn có quyền nhận, dùng MSSV chưa có trong users. Trên hệ thống thật chỉ nhập danh mục đã được khoa xác minh.
-
-```sql
-INSERT INTO ktd_task_hub.faculty_directory
-(student_id,school_email,verified_source,imported_at)
-VALUES ('TV10001','sinhvien@example.edu','fixture thu nghiem',NOW(3));
-```
+Sinh viên tự đăng ký bằng MSSV và email trường. Tên miền được đặt trong cấu hình server bằng `registration.emailDomain`, mặc định là `dau.edu.vn`. Tài khoản được tạo sau khi sinh viên xác minh hộp thư qua OTP. Vai trò trưởng nhóm hoặc thành viên được lưu theo từng nhóm trong `memberships`. Server mới dùng được CSDL hiện có, kể cả khi hai bảng danh mục và đối soát cũ vẫn còn dữ liệu.
 
 ## Thử trong một lượt
 1. Dừng server cũ, chạy **TV1 - Login Server**, nhập mật khẩu MySQL và chờ KTD TCP 5050. Mở cấu hình **TV1 - Tai khoan va nhat ky**.
-2. Chọn **Đăng ký**, nhập MSSV trong danh mục khoa, email tương ứng, họ tên, ngày sinh và mật khẩu mới. Lưu mã hồ sơ (requestId) để gửi lại mã. Nếu email không khớp, kết quả chứa mã đối soát. Nếu cần gửi lại OTP, đợi ít nhất 60 giây.
+2. Chọn **Đăng ký**, nhập MSSV, email trường, họ tên, ngày sinh và mật khẩu mới. Lưu mã hồ sơ (requestId) để gửi lại mã. Nếu cần gửi lại OTP, đợi ít nhất 60 giây.
 3. Mở email, chọn **Xác minh đăng ký**, nhập *mã yêu cầu trong email* (challengeId) và OTP. Mã yêu cầu trong email khác mã hồ sơ đăng ký. Đăng nhập và kiểm tra thông tin tài khoản, danh sách nhóm và số chưa đọc. Thử đăng nhập từ cửa sổ thứ hai.
 4. Chọn **Sửa họ tên, ngày sinh** rồi **Xem hồ sơ**. Thử **Đổi email** với mật khẩu hiện tại. Địa chỉ cũ còn hiệu lực tới khi chọn **Xác minh email mới** và nhập mã gửi đến địa chỉ mới.
 5. Thử **Đổi mật khẩu** và đăng nhập lại. Sau đó đăng xuất, chọn **Quên mật khẩu**, nhập MSSV và email đã xác minh. Chọn **Đặt lại mật khẩu**, nhập mã yêu cầu, OTP và mật khẩu mới. Thử lại OTP đã dùng và kiểm tra các phiên trước đó đã đóng.

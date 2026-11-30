@@ -166,15 +166,6 @@ BEGIN
     CONSTRAINT `evidence_submissions_chk_4` CHECK (((`review_status` not in (_utf8mb4'approved',_utf8mb4'returned')) or (`self_review` = (`reviewed_by` = `submitted_by`))))
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-  CREATE TABLE `faculty_directory` (
-    `student_id` varchar(12) NOT NULL,
-    `school_email` varchar(254) NOT NULL,
-    `verified_source` varchar(255) NOT NULL,
-    `imported_at` datetime(3) NOT NULL,
-    PRIMARY KEY (`student_id`),
-    UNIQUE KEY `school_email` (`school_email`)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
   CREATE TABLE `group_blocks` (
     `group_id` bigint unsigned NOT NULL,
     `user_id` bigint unsigned NOT NULL,
@@ -247,15 +238,6 @@ BEGIN
     KEY `requested_by` (`requested_by`),
     KEY `suggested_user_id` (`suggested_user_id`),
     KEY `decided_by` (`decided_by`)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
-  CREATE TABLE `identity_reconciliation` (
-    `ticket_id` bigint unsigned NOT NULL AUTO_INCREMENT,
-    `student_id` varchar(12) NOT NULL,
-    `claimed_email` varchar(254) NOT NULL,
-    `requested_at` datetime(3) NOT NULL,
-    `resolved_at` datetime(3) DEFAULT NULL,
-    PRIMARY KEY (`ticket_id`)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
   CREATE TABLE `login_sources` (

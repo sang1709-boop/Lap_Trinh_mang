@@ -10,6 +10,10 @@ import vn.ktd.taskhub.server.routing.RequestRouter;
 import vn.ktd.taskhub.server.feature.notification.NotificationJobs;
 
 public class ServerMain {
+    private static final class ConnectionWorkers extends ThreadPoolExecutor implements Closeable {
+        ConnectionWorkers() { super(0, 64, 60, TimeUnit.SECONDS, new SynchronousQueue<>()); }
+        @Override public void close() { shutdownNow(); }
+    }
     public static void main(String[] args) throws IOException {
         boolean login = args.length > 0 && "--login".equals(args[0]);
         Properties config = new Properties();
@@ -28,8 +32,8 @@ public class ServerMain {
             java.util.Arrays.fill(secret, (char) 0);
         }
         final String dbPassword = password;
-        var workers = new ThreadPoolExecutor(0, 64, 60, TimeUnit.SECONDS, new SynchronousQueue<>());
-        try (var server = new ServerSocket(Integer.parseInt(config.getProperty("server.port")), 50, login ? InetAddress.getLoopbackAddress() : null);
+        try (var workers = new ConnectionWorkers();
+                var server = new ServerSocket(Integer.parseInt(config.getProperty("server.port")), 50, login ? InetAddress.getLoopbackAddress() : null);
                 var jobs = new NotificationJobs(config,dbPassword)) {
             if (login) jobs.start();
             System.out.println("KTD TCP " + server.getLocalPort());
@@ -38,7 +42,7 @@ public class ServerMain {
                 try { workers.execute(() -> serve(socket, new RequestRouter(config, dbPassword, socket.getInetAddress().getHostAddress()),jobs)); }
                 catch (RejectedExecutionException busy) { socket.close(); }
             }
-        } finally { workers.shutdownNow(); }
+        }
     }
 
     private static void serve(Socket socket, RequestRouter router, NotificationJobs jobs) {

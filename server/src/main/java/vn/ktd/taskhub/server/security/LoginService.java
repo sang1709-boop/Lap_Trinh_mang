@@ -111,7 +111,12 @@ public final class LoginService {
             }
             setFailures(db, student, ip, 0);
             String token = session.insert(db, user);
-            var groups=Sql.rows(db,"SELECT g.group_id,g.name,m.member_role FROM memberships m JOIN student_groups g ON g.group_id=m.group_id WHERE m.user_id=? AND m.membership_status='active' AND g.group_status='active'",user);
+            var groups=Sql.rows(db,"""
+                SELECT g.group_id,g.name,m.member_role,
+                  (SELECT COUNT(*) FROM memberships x WHERE x.group_id=g.group_id AND x.membership_status='active') member_count
+                FROM memberships m JOIN student_groups g USING(group_id)
+                WHERE m.user_id=? AND m.membership_status='active' AND g.group_status='active'
+                """,user);
             var unread=Sql.rows(db,"SELECT COUNT(*) AS total FROM notifications WHERE user_id=? AND is_read=0",user);
             db.commit();
             session.activate(user);

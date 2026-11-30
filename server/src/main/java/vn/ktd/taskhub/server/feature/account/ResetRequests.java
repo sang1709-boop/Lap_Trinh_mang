@@ -19,7 +19,7 @@ public final class ResetRequests {
             var context=new SocketSession(config,dbPassword,socket.ip());
             try {worker.execute(()->{
                 try(var db=DriverManager.getConnection(config.getProperty("db.url"),config.getProperty("db.user"),dbPassword)){
-                    new AccountActions(db,context,data).execute("RESET_REQUEST");
+                    new AccountActions(db,context,data,config).execute("RESET_REQUEST");
                 }catch(Exception ex){System.err.println("Reset request: "+ex.getClass().getSimpleName());}
             });}catch(RejectedExecutionException full){System.err.println("Hàng đợi yêu cầu khôi phục đã đầy.");}
         }
