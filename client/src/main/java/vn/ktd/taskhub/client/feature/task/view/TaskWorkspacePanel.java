@@ -36,10 +36,13 @@ public final class TaskWorkspacePanel extends JPanel {
     private JsonArray currentTasks = new JsonArray();
     private JsonArray currentSubmissions = new JsonArray();
 
-    private final JTextField searchField = new JTextField(14);
+    private final JTextField searchField = new JTextField(10);
     private final JComboBox<String> statusFilter = new JComboBox<>(new String[]{"", "not_started", "in_progress", "completed", "cancelled"});
     private final JComboBox<String> priorityFilter = new JComboBox<>(new String[]{"", "high", "medium", "low"});
     private final JComboBox<String> typeFilter = new JComboBox<>(new String[]{"", "simple", "multi_stage"});
+    private final JComboBox<MemberItem> assigneeFilter = new JComboBox<>();
+    private final JTextField fromDeadlineField = new JTextField(12);
+    private final JTextField toDeadlineField = new JTextField(12);
     private final JButton searchBtn = new JButton("Tìm / Lọc");
     private final JButton createBtn = new JButton("+ Tạo task");
 
@@ -52,6 +55,7 @@ public final class TaskWorkspacePanel extends JPanel {
     private final JLabel detailTitle = new JLabel("Chọn một công việc để xem chi tiết");
     private final JTextArea detailInfo = new JTextArea(4, 30);
     private final JButton assignBtn = new JButton("Phân công");
+    private final JButton editBtn = new JButton("Sửa");
     private final JButton subtaskBtn = new JButton("+ Chia nhỏ");
     private final JButton extendBtn = new JButton("Gia hạn");
     private final JButton budgetBtn = new JButton("Tăng giờ");
@@ -96,14 +100,22 @@ public final class TaskWorkspacePanel extends JPanel {
     public JsonArray getMembers() { return members; }
 
     private void buildUi() {
-        JPanel filterBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
-        filterBar.add(new JLabel("Từ khóa:")); filterBar.add(searchField);
-        filterBar.add(new JLabel("Trạng thái:")); filterBar.add(statusFilter);
-        filterBar.add(new JLabel("Ưu tiên:")); filterBar.add(priorityFilter);
-        filterBar.add(new JLabel("Loại:")); filterBar.add(typeFilter);
-        filterBar.add(searchBtn);
-        filterBar.add(createBtn);
-        add(filterBar, BorderLayout.NORTH);
+        JPanel filterWrap = new JPanel();
+        filterWrap.setLayout(new BoxLayout(filterWrap, BoxLayout.Y_AXIS));
+        JPanel filterRow1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        filterRow1.add(new JLabel("Từ khóa:")); filterRow1.add(searchField);
+        filterRow1.add(new JLabel("Trạng thái:")); filterRow1.add(statusFilter);
+        filterRow1.add(new JLabel("Ưu tiên:")); filterRow1.add(priorityFilter);
+        filterRow1.add(new JLabel("Loại:")); filterRow1.add(typeFilter);
+        filterRow1.add(searchBtn);
+        filterRow1.add(createBtn);
+        JPanel filterRow2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        filterRow2.add(new JLabel("Người nhận:")); filterRow2.add(assigneeFilter);
+        filterRow2.add(new JLabel("Hạn từ (yyyy-MM-dd HH:mm:ss):")); filterRow2.add(fromDeadlineField);
+        filterRow2.add(new JLabel("đến:")); filterRow2.add(toDeadlineField);
+        filterWrap.add(filterRow1);
+        filterWrap.add(filterRow2);
+        add(filterWrap, BorderLayout.NORTH);
 
         taskTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         JScrollPane leftPane = new JScrollPane(taskTable);
@@ -117,7 +129,7 @@ public final class TaskWorkspacePanel extends JPanel {
         headerBox.add(new JScrollPane(detailInfo), BorderLayout.CENTER);
 
         JPanel actionBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        for (JButton b : List.of(assignBtn, subtaskBtn, extendBtn, budgetBtn, startBtn, completeBtn, cancelBtn, deleteBtn, reopenBtn)) {
+        for (JButton b : List.of(assignBtn, editBtn, subtaskBtn, extendBtn, budgetBtn, startBtn, completeBtn, cancelBtn, deleteBtn, reopenBtn)) {
             actionBar.add(b);
         }
         headerBox.add(actionBar, BorderLayout.SOUTH);
@@ -168,6 +180,7 @@ public final class TaskWorkspacePanel extends JPanel {
         });
         createBtn.addActionListener(e -> openCreateTaskDialog());
         assignBtn.addActionListener(e -> openAssignDialog());
+        editBtn.addActionListener(e -> openEditTaskDialog());
         subtaskBtn.addActionListener(e -> openCreateSubtaskDialog());
         extendBtn.addActionListener(e -> openExtendDialog());
         budgetBtn.addActionListener(e -> openBudgetDialog());
@@ -194,13 +207,23 @@ public final class TaskWorkspacePanel extends JPanel {
 
     public void refreshTasks() {
         if (groupId <= 0) return;
+        MemberItem selectedAssignee = (MemberItem) assigneeFilter.getSelectedItem();
+        Long filterAssigneeId = selectedAssignee != null && selectedAssignee.userId > 0 ? selectedAssignee.userId : null;
         taskCtrl.searchTasks(groupId, searchField.getText(),
             (String) statusFilter.getSelectedItem(), (String) priorityFilter.getSelectedItem(),
-            (String) typeFilter.getSelectedItem(), null,
+            (String) typeFilter.getSelectedItem(), filterAssigneeId,
+            fromDeadlineField.getText(), toDeadlineField.getText(),
             res -> {
                 memberRole = str(res, "memberRole");
                 groupStatus = str(res, "groupStatus");
                 members = res.has("members") ? res.getAsJsonArray("members") : new JsonArray();
+                long prevFilterId = filterAssigneeId != null ? filterAssigneeId : 0L;
+                assigneeFilter.removeAllItems();
+                assigneeFilter.addItem(new MemberItem(0L, "Tất cả"));
+                for (MemberItem mi : memberChoices()) {
+                    assigneeFilter.addItem(mi);
+                    if (mi.userId == prevFilterId) assigneeFilter.setSelectedItem(mi);
+                }
                 currentTasks = res.has("tasks") ? res.getAsJsonArray("tasks") : new JsonArray();
                 tableModel.setRowCount(0);
                 for (var el : currentTasks) {
@@ -282,6 +305,7 @@ public final class TaskWorkspacePanel extends JPanel {
         boolean isOwner = assigneeId == session.getCurrentUserId();
 
         assignBtn.setEnabled(activeGrp && leader && "not_started".equals(st));
+        editBtn.setEnabled(activeGrp && leader && "not_started".equals(st));
         subtaskBtn.setEnabled(activeGrp && (leader || isOwner) && ("not_started".equals(st) || "in_progress".equals(st)));
         extendBtn.setEnabled(activeGrp && leader && ("not_started".equals(st) || "in_progress".equals(st)));
         budgetBtn.setEnabled(activeGrp && leader && ("not_started".equals(st) || "in_progress".equals(st)));
@@ -333,6 +357,28 @@ public final class TaskWorkspacePanel extends JPanel {
         taskCtrl.createTask(groupId, titleF.getText(), descF.getText(), (String) typeF.getSelectedItem(),
             (String) prioF.getSelectedItem(), h, deadlineF.getText(), chosen.userId,
             res -> { showInfo("Đã tạo công việc mới."); refreshTasks(); }, this::showError);
+    }
+
+    private void openEditTaskDialog() {
+        if (selectedTaskId == null || selectedTask == null) return;
+        JTextField titleF = new JTextField(str(selectedTask, "title"), 20);
+        JTextField descF = new JTextField(str(selectedTask, "description"), 20);
+        JComboBox<String> prioF = new JComboBox<>(new String[]{"medium", "high", "low"});
+        prioF.setSelectedItem(str(selectedTask, "priority"));
+        JTextField hoursF = new JTextField(str(selectedTask, "estimated_hours"), 8);
+        JTextField deadlineF = new JTextField(str(selectedTask, "deadline"), 18);
+
+        JPanel p = new JPanel(new GridLayout(0, 2, 6, 6));
+        p.add(new JLabel("Tên task:")); p.add(titleF);
+        p.add(new JLabel("Mô tả:")); p.add(descF);
+        p.add(new JLabel("Độ ưu tiên:")); p.add(prioF);
+        p.add(new JLabel("Ước tính (giờ):")); p.add(hoursF);
+        p.add(new JLabel("Deadline (yyyy-MM-dd HH:mm:ss):")); p.add(deadlineF);
+        if (JOptionPane.showConfirmDialog(this, p, "Chỉnh sửa công việc (3.3.1)", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+        double h;
+        try { h = Double.parseDouble(hoursF.getText().trim()); } catch (NumberFormatException ex) { showError("Giờ ước tính không hợp lệ"); return; }
+        taskCtrl.updateTask(selectedTaskId, titleF.getText(), descF.getText(), (String) prioF.getSelectedItem(),
+            h, deadlineF.getText(), res -> { showInfo("Đã cập nhật công việc."); refreshTasks(); }, this::showError);
     }
 
     private void openAssignDialog() {
@@ -405,11 +451,17 @@ public final class TaskWorkspacePanel extends JPanel {
         if (selectedTaskId == null) return;
         JTextField dl = new JTextField("2026-12-31 23:59:00", 18);
         JTextField reason = new JTextField(20);
+        JComboBox<MemberItem> replacementF = new JComboBox<>();
+        replacementF.addItem(new MemberItem(0L, "(Giữ người phụ trách cũ nếu còn trong nhóm)"));
+        for (MemberItem mi : memberChoices()) replacementF.addItem(mi);
         JPanel p = new JPanel(new GridLayout(0, 2, 6, 6));
         p.add(new JLabel("Hạn vòng mới:")); p.add(dl);
         p.add(new JLabel("Lý do mở lại:")); p.add(reason);
+        p.add(new JLabel("Người thay thế (nếu cần):")); p.add(replacementF);
         if (JOptionPane.showConfirmDialog(this, p, "Mở lại công việc (QT-03)", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
-        taskCtrl.reopenTask(selectedTaskId, dl.getText(), reason.getText(), null, res -> { showInfo("Đã mở lại công việc."); refreshTasks(); }, this::showError);
+        MemberItem chosen = (MemberItem) replacementF.getSelectedItem();
+        Long replId = chosen != null && chosen.userId > 0 ? chosen.userId : null;
+        taskCtrl.reopenTask(selectedTaskId, dl.getText(), reason.getText(), replId, res -> { showInfo("Đã mở lại công việc."); refreshTasks(); }, this::showError);
     }
 
     private void changeStatus(String targetStatus) {

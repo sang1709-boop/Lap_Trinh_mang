@@ -22,7 +22,8 @@ public final class TaskController {
     }
 
     public void searchTasks(long groupId, String keyword, String status, String priority, String taskType,
-                            Long assigneeId, Consumer<JsonObject> ok, Consumer<String> err) {
+                            Long assigneeId, String fromDeadline, String toDeadline,
+                            Consumer<JsonObject> ok, Consumer<String> err) {
         JsonObject d = new JsonObject();
         d.addProperty("groupId", groupId);
         if (keyword != null && !keyword.isBlank()) d.addProperty("keyword", keyword.trim());
@@ -30,6 +31,8 @@ public final class TaskController {
         if (priority != null && !priority.isBlank()) d.addProperty("priority", priority);
         if (taskType != null && !taskType.isBlank()) d.addProperty("taskType", taskType);
         if (assigneeId != null && assigneeId > 0) d.addProperty("assigneeId", assigneeId);
+        if (fromDeadline != null && !fromDeadline.isBlank()) d.addProperty("fromDeadline", fromDeadline.trim());
+        if (toDeadline != null && !toDeadline.isBlank()) d.addProperty("toDeadline", toDeadline.trim());
         client.sendAsync("TASK_SEARCH", d, ok, err);
     }
 
@@ -72,6 +75,18 @@ public final class TaskController {
         d.addProperty("deadline", deadline);
         if (assigneeId != null && assigneeId > 0) d.addProperty("assigneeId", assigneeId);
         client.sendAsync("SUBTASK_CREATE", d, ok, err);
+    }
+
+    public void updateTask(long taskId, String title, String desc, String priority,
+                           double hours, String deadline, Consumer<JsonObject> ok, Consumer<String> err) {
+        JsonObject d = new JsonObject();
+        d.addProperty("taskId", taskId);
+        d.addProperty("title", title);
+        d.addProperty("description", desc);
+        d.addProperty("priority", priority);
+        d.addProperty("estimatedHours", hours);
+        d.addProperty("deadline", deadline);
+        client.sendAsync("TASK_UPDATE", d, ok, err);
     }
 
     public void extendTask(long taskId, String newDeadline, String reason, Consumer<JsonObject> ok, Consumer<String> err) {
@@ -128,6 +143,7 @@ public final class TaskController {
             return;
         }
         JsonArray arr = new JsonArray();
+        long approxPayloadBytes = 0;
         for (File f : files) {
             if (!TaskRules.validEvidenceExtension(f.getName())) {
                 err.accept("Định dạng không hỗ trợ: " + f.getName());
@@ -139,10 +155,16 @@ public final class TaskController {
             }
             try {
                 byte[] bytes = Files.readAllBytes(f.toPath());
+                String encoded = Base64.getEncoder().encodeToString(bytes);
+                approxPayloadBytes += encoded.length() + 128;
+                if (approxPayloadBytes > vn.ktd.taskhub.shared.protocol.MessageCodec.MAX_BYTES - 4096) {
+                    err.accept("Tổng dung lượng truyền qua một khung TCP vượt giới hạn 1 MiB của giao thức hiện tại.");
+                    return;
+                }
                 JsonObject obj = new JsonObject();
                 obj.addProperty("fileName", f.getName());
                 obj.addProperty("contentType", Files.probeContentType(f.toPath()));
-                obj.addProperty("base64Content", Base64.getEncoder().encodeToString(bytes));
+                obj.addProperty("base64Content", encoded);
                 arr.add(obj);
             } catch (IOException ex) {
                 err.accept("Không đọc được tệp: " + f.getName());
