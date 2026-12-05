@@ -2,6 +2,7 @@ package vn.ktd.taskhub.client;
 
 import java.io.*;
 import java.net.*;
+import vn.ktd.taskhub.shared.protocol.SecureSockets;
 import java.util.*;
 import com.google.gson.JsonObject;
 import vn.ktd.taskhub.shared.protocol.MessageCodec;
@@ -25,8 +26,7 @@ public class ClientMain {
         }
         String host = args.length > 0 && !login ? args[0] : config.getProperty("server.host");
         int port = Integer.parseInt(args.length > 1 ? args[1] : config.getProperty("server.port"));
-        try (var socket = new Socket()) {
-            socket.connect(new InetSocketAddress(host, port), 5000);
+        try (var socket = SecureSockets.connect(host, port)) {
             socket.setSoTimeout(5000);
             var response = exchange(socket, login ? "LOGIN" : "PING", data);
             if (!login) System.out.println(response);

@@ -68,7 +68,7 @@ final class GroupWorkspace {
             if(task.isEmpty())throw new IllegalArgumentException("FORBIDDEN");
             var result=task.get(0).getAsJsonObject();
             result.add("history",Sql.rows(q.db(),"SELECT h.changed_at,u.full_name,h.new_status FROM task_status_history h JOIN users u ON u.user_id=h.changed_by WHERE h.task_id=? ORDER BY h.history_id DESC LIMIT 50",id));
-            result.add("evidence",Sql.rows(q.db(),"SELECT s.version_no,s.review_status,s.submitted_at,f.file_name FROM evidence_submissions s LEFT JOIN evidence_files f USING(submission_id) WHERE s.task_id=? AND (?='leader' OR s.submitted_by=?) ORDER BY s.submission_id DESC,f.slot_no LIMIT 100",id,role,q.user()));
+            result.add("evidence",Sql.rows(q.db(),"SELECT s.submission_id,s.submitted_by,s.version_no,s.review_status,s.submitted_at,f.file_name FROM evidence_submissions s LEFT JOIN evidence_files f USING(submission_id) WHERE s.task_id=? AND (?='leader' OR s.submitted_by=?) ORDER BY s.submission_id DESC,f.slot_no LIMIT 100",id,role,q.user()));
             result.add("stages",Sql.rows(q.db(),"""
                 SELECT c.task_id,c.title,c.task_status,c.task_type,c.estimated_hours,c.deadline,a.assignee_user_id AS owner
                 FROM tasks c LEFT JOIN task_assignments a ON a.current_task_key=c.task_id
@@ -76,8 +76,8 @@ final class GroupWorkspace {
                 ORDER BY c.sort_order,c.task_id
                 """,group,id,role,q.user()));
             result.add("comments",Sql.rows(q.db(),"""
-                SELECT u.full_name,c.body FROM task_comments c JOIN users u USING(user_id)
-                WHERE c.task_id=? AND c.hidden_at IS NULL ORDER BY c.comment_id DESC LIMIT 30
+                SELECT * FROM (SELECT c.comment_id,u.full_name,c.created_at,c.body FROM task_comments c JOIN users u USING(user_id)
+                WHERE c.task_id=? AND c.hidden_at IS NULL ORDER BY c.comment_id DESC LIMIT 30) recent ORDER BY comment_id
                 """,id));
             return result;
         }

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.io.*;
 import java.net.*;
+import vn.ktd.taskhub.shared.protocol.SecureSockets;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
@@ -95,8 +96,7 @@ public final class Tv3SessionClient {
         if (socket == null || socket.isClosed()) {
             String host = props.getProperty("server.host", "localhost");
             int port = Integer.parseInt(props.getProperty("server.port", "5050"));
-            socket = new Socket();
-            socket.connect(new InetSocketAddress(host, port), 5000);
+            socket = SecureSockets.connect(host, port);
             socket.setSoTimeout(20000);
         }
         String reqId = UUID.randomUUID().toString();

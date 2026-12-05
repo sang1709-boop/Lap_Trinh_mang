@@ -1,4 +1,6 @@
-# TCP tuần 1
+# Giao thức Socket của KTD Task Hub
+
+Client mở TCP đến Server và bắt tay TLS 1.3 với chứng chỉ Server đã cấp trước. Sau khi kiểm tra chứng chỉ và tên/IP, cả hai đầu dùng cùng cách đóng khung cho request, response, event và dữ liệu tệp Base64.
 Mỗi frame bắt đầu bằng số nguyên 4 byte big-endian biểu thị số byte JSON UTF-8 theo sau. Giới hạn thử nghiệm là 1 MiB mỗi frame. Server đóng kết nối nếu khung sai độ dài, UTF-8 hoặc không giải mã được đối tượng JSON. Trên một kết nối, server đọc và trả lời tuần tự.
 
 ```json
@@ -26,7 +28,7 @@ Client gửi HEARTBEAT mỗi 30 giây. HEARTBEAT và LOGOUT nhận data là {}. 
 CHANGE_PASSWORD chỉ chạy trên socket đã đăng nhập. data gồm oldPassword, newPassword và confirmation. Thành công thu hồi toàn bộ phiên của tài khoản trong cùng giao dịch lưu mật khẩu. Các lỗi kiểm tra gồm OLD_PASSWORD_INCORRECT, CONFIRMATION_MISMATCH, PASSWORD_UNCHANGED và WEAK_PASSWORD.
 
 ## Các lệnh PH1 và PH7
-REGISTER nhận studentId, email, fullName, birthDate (dd/MM/yyyy), password, confirmation. OTP_RESEND nhận requestId của hồ sơ và password. RESET_REQUEST nhận studentId, email và luôn trả thông điệp chung. VERIFY_OTP nhận challengeId trong email, code và purpose (register, reset_password hoặc change_email). Khi reset phải gửi thêm password, confirmation.
+REGISTER nhận studentId, email, fullName, birthDate (dd/MM/yyyy), password, confirmation. OTP_RESEND nhận requestId của hồ sơ và password. RESET_REQUEST nhận studentId, email và luôn trả thông điệp chung. VERIFY_OTP nhận challengeId do quản trị viên cung cấp, code và purpose (register, reset_password hoặc change_email). Khi reset phải gửi thêm password, confirmation.
 PROFILE_GET và PROFILE_UPDATE dùng phiên trên kết nối. PROFILE_UPDATE nhận fullName và birthDate. EMAIL_CHANGE nhận email mới và password hiện tại. AUDIT_LIST và AUDIT_EXPORT hỗ trợ groupId, from, to, actorId, action, targetId, beforeId. Phân trang tra cứu theo nextBeforeId. CSV trả về ở data.csv sau khi ghi log.
 TV2–TV4 gọi AuditTrail.append ở phía server trong giao dịch cập nhật nghiệp vụ. Actor và groupId lấy từ phiên và đối tượng đã kiểm tra quyền. Chỉ truyền các trường được phép hiển thị trong Old/New, không đưa mật khẩu, OTP hoặc token vào log.
 

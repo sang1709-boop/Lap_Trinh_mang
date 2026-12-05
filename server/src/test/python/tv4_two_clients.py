@@ -5,6 +5,7 @@ import io
 import json
 import os
 import socket
+import ssl
 import struct
 import uuid
 import zipfile
@@ -15,6 +16,8 @@ class Client:
     def __init__(self, stack):
         sock = stack.enter_context(socket.create_connection(
             (os.getenv("TV4_HOST", "127.0.0.1"), int(os.getenv("TV4_PORT", "5050"))), timeout=10))
+        tls = ssl.create_default_context(cafile=os.getenv("KTD_SERVER_CERT", "cert/server.pem"))
+        sock = stack.enter_context(tls.wrap_socket(sock, server_hostname=os.getenv("TV4_HOST", "127.0.0.1")))
         self.stream = stack.enter_context(sock.makefile("rwb"))
         self.seq = 0
         self.events = []
@@ -70,6 +73,9 @@ def main():
         if not b.events:
             b.events.append(b.read())
         assert b.events[-1]["action"] == "INBOX_CHANGED"
+        # The task window sends only taskId; the group workspace sends both IDs.
+        a.call("TASK_DETAIL", dict(taskId=task))
+        b.call("TASK_DETAIL", dict(taskId=task, groupId=group))
         inbox = b.call("NOTIFICATION_LIST", dict(kind="task_assigned", status="unread"))
         notice = next(x for x in inbox["notifications"] if x["targetId"] == task)
         assert inbox["unreadCount"] == before + 1 and notice["isRead"] == 0
@@ -101,6 +107,11 @@ def main():
         offline_inbox = b.call("NOTIFICATION_LIST", dict(status="unread", kind="task_assigned"))
         offline_notice = next(x for x in offline_inbox["notifications"] if x["targetId"] == offline_task)
         assert b.call("NOTIFICATION_OPEN", dict(notificationId=offline_notice["id"]))["task"]["id"] == offline_task
+        for send, read in [("CHAT_GROUP_SEND", "CHAT_GROUP_LIST"), ("GROUP_CHAT_SEND", "GROUP_CHAT_LIST")]:
+            message = "Đã nhận công việc " + str(task) + " · " + send
+            a.call(send, dict(groupId=group, body=message))
+            messages = b.call(read, dict(groupId=group))["messages"]
+            assert any(row["body"] == message for row in messages)
         a.call("LOGOUT")
         b.call("LOGOUT")
         print("PASS: simulation, assignment, push, recipient, read twice, reconnect, progress, Word, PDF and offline delivery")

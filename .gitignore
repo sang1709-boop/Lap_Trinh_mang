@@ -4,3 +4,5 @@ target/
 server.properties
 uploads/
 /debug.log
+/cert/
+/.taskhub-demo/

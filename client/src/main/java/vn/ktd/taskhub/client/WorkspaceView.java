@@ -133,6 +133,51 @@ final class WorkspaceView extends JPanel {
     private JsonObject groupArgs(){
         JsonObject d=new JsonObject();d.addProperty("groupId",current().id);return d;
     }
+    private void changeStatus(long taskId,String status){
+        var d=new JsonObject();d.addProperty("taskId",taskId);d.addProperty("newStatus",status);
+        request("TASK_STATUS_CHANGE",d,ok->open(Page.TASKS));
+    }
+    private void chooseAndSubmitEvidence(long taskId){
+        var chooser=new JFileChooser();chooser.setMultiSelectionEnabled(true);
+        chooser.setDialogTitle("Chọn tệp minh chứng (tối đa "+vn.ktd.taskhub.shared.dto.task.TaskRules.MAX_EVIDENCE_FILES+" tệp)");
+        if(chooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
+        var files=chooser.getSelectedFiles();
+        if(files.length<1||files.length>vn.ktd.taskhub.shared.dto.task.TaskRules.MAX_EVIDENCE_FILES){
+            JOptionPane.showMessageDialog(this,"Chọn từ 1 đến "+vn.ktd.taskhub.shared.dto.task.TaskRules.MAX_EVIDENCE_FILES+" tệp.");return;}
+        var array=new JsonArray();
+        try{
+            for(var f:files){
+                if(!vn.ktd.taskhub.shared.dto.task.TaskRules.validEvidenceExtension(f.getName())){
+                    JOptionPane.showMessageDialog(this,"Định dạng không hỗ trợ: "+f.getName()+"\nChỉ nhận pdf, docx, xlsx, pptx, png, jpg, jpeg, zip.");return;}
+                if(f.length()<=0||f.length()>vn.ktd.taskhub.shared.dto.task.TaskRules.MAX_EVIDENCE_FILE_BYTES){
+                    JOptionPane.showMessageDialog(this,"Kích thước tệp không hợp lệ (tối đa 20MB): "+f.getName());return;}
+                var o=new JsonObject();o.addProperty("fileName",f.getName());
+                String type=java.nio.file.Files.probeContentType(f.toPath());
+                o.addProperty("contentType",type==null?"application/octet-stream":type);
+                o.addProperty("base64Content",java.util.Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(f.toPath())));
+                array.add(o);
+            }
+        }catch(java.io.IOException ex){JOptionPane.showMessageDialog(this,"Không đọc được tệp: "+ex.getMessage());return;}
+        var d=new JsonObject();d.addProperty("taskId",taskId);d.add("files",array);
+        if(d.toString().length()>vn.ktd.taskhub.shared.protocol.MessageCodec.MAX_BYTES-4096){
+            JOptionPane.showMessageDialog(this,"Tổng dung lượng các tệp vượt giới hạn một lần gửi của giao thức (khoảng 700KB sau khi mã hóa).\nHãy chọn ít tệp hơn hoặc nén nhỏ lại.");return;}
+        request("EVIDENCE_SUBMIT",d,ok->{JOptionPane.showMessageDialog(this,"Đã nộp minh chứng.");open(Page.TASKS);});
+    }
+    private void reviewEvidence(long taskId,JsonObject submission,String decision){
+        if(submission==null){JOptionPane.showMessageDialog(this,"Chưa có bản nộp để duyệt.");return;}
+        String reason="";
+        if(decision.equals("returned")){
+            reason=JOptionPane.showInputDialog(this,"Nhập lý do trả lại:");
+            if(reason==null||reason.isBlank())return;
+        }
+        boolean self=value(submission,"submitted_by").equals(Long.toString(userId));
+        if(self&&JOptionPane.showConfirmDialog(this,"Bạn đang duyệt minh chứng do chính mình nộp. Tiếp tục xác nhận?",
+                "Xác nhận tự duyệt",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;
+        var d=new JsonObject();d.addProperty("taskId",taskId);d.add("submissionId",submission.get("submission_id"));
+        d.addProperty("decision",decision);if(!reason.isBlank())d.addProperty("reason",reason.trim());
+        d.addProperty("selfReviewConfirmed",self);
+        request("EVIDENCE_REVIEW",d,ok->{JOptionPane.showMessageDialog(this,"Đã ghi nhận kết quả duyệt.");open(Page.TASKS);});
+    }
     private void open(Page next){
         page=next;visit++;
         nav.removeAll();
@@ -410,8 +455,56 @@ final class WorkspaceView extends JPanel {
         var history=new TeamPanel.Grid(new String[]{"changed_at","full_name","new_status"},"Thời điểm","Người cập nhật","Trạng thái");
         sections.addTab("Minh chứng",evidence);sections.addTab("Lịch sử",history);
         var description=new JTextArea();description.setEditable(false);description.setLineWrap(true);description.setWrapStyleWord(true);
-        var comments=new JTextArea();comments.setEditable(false);comments.setLineWrap(true);comments.setWrapStyleWord(true);
-        sections.addTab("Mô tả",scroll(description));sections.addTab("Bình luận",scroll(comments));
+        var descBar=actions();
+        var descPanel=new JPanel(new BorderLayout(6,6));descPanel.setOpaque(false);
+        descPanel.add(scroll(description));descPanel.add(descBar,BorderLayout.SOUTH);
+        var comments=new TeamPanel.Grid(new String[]{"full_name","created_at","body"},"Người gửi","Thời điểm","Nội dung");
+        var commentInput=new JTextField();
+        long commentTask=selectedTask.get("task_id").getAsLong();
+        Consumer<JsonArray> showComments=rows->{
+            var shown=new JsonArray();
+            for(var e:rows){var o=e.getAsJsonObject();if(!o.has("hidden_at")||o.get("hidden_at").isJsonNull())shown.add(o);}
+            comments.showRows(shown);
+        };
+        var sendComment=button("Gửi",()->{
+            String text=commentInput.getText().trim();
+            if(!vn.ktd.taskhub.shared.dto.discussion.DiscussionRules.validCommentBody(text)){
+                JOptionPane.showMessageDialog(this,"Bình luận phải từ 1 đến 500 ký tự.");return;}
+            var cd=new JsonObject();cd.addProperty("taskId",commentTask);cd.addProperty("body",text);
+            request("COMMENT_CREATE",cd,ok->{commentInput.setText("");showComments.accept(ok.getAsJsonArray("comments"));});
+        });
+        commentInput.addActionListener(e->sendComment.doClick());
+        var commentActions=actions();commentActions.add(sendComment);
+        if(current().leader)commentActions.add(button("Ẩn bình luận",()->{
+            var row=comments.selected();
+            if(row==null||!row.has("comment_id")){JOptionPane.showMessageDialog(this,"Chọn một bình luận trong danh sách để ẩn.");return;}
+            if(JOptionPane.showConfirmDialog(this,"Ẩn bình luận đã chọn?","Ẩn bình luận",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+            var hd=new JsonObject();hd.add("commentId",row.get("comment_id"));
+            request("COMMENT_HIDE",hd,ok->showComments.accept(ok.getAsJsonArray("comments")));
+        }));
+        var commentForm=new JPanel(new BorderLayout(6,0));commentForm.setOpaque(false);
+        commentForm.add(commentInput);commentForm.add(commentActions,BorderLayout.EAST);
+        var commentPanel=new JPanel(new BorderLayout(6,6));commentPanel.setOpaque(false);
+        commentPanel.add(comments);commentPanel.add(commentForm,BorderLayout.SOUTH);
+        sections.addTab("Mô tả",descPanel);sections.addTab("Bình luận",commentPanel);
+        var bar=actions();
+        long taskId=selectedTask.get("task_id").getAsLong();
+        String taskStatus=value(selectedTask,"task_status");
+        boolean mine=value(selectedTask,"owner").equals(Long.toString(userId));
+        boolean leaf=value(selectedTask,"task_type").equals("simple");
+        boolean leader=current().leader;
+        var latest=new JsonObject[1];
+        var startBtn=button("Bắt đầu",()->changeStatus(taskId,"in_progress"));
+        var finishBtn=button("Hoàn thành",()->changeStatus(taskId,"completed"));
+        var submitBtn=button("Nộp minh chứng",()->chooseAndSubmitEvidence(taskId));
+        var approveBtn=button("Duyệt Đạt",()->reviewEvidence(taskId,latest[0],"approved"));
+        var returnBtn=button("Trả lại",()->reviewEvidence(taskId,latest[0],"returned"));
+        startBtn.setEnabled(mine&&taskStatus.equals("not_started"));
+        finishBtn.setEnabled(mine&&taskStatus.equals("in_progress"));
+        submitBtn.setEnabled(mine&&leaf&&taskStatus.equals("in_progress"));
+        approveBtn.setEnabled(false);returnBtn.setEnabled(false);
+        if(mine){bar.add(startBtn);bar.add(finishBtn);bar.add(submitBtn);}
+        if(leader){bar.add(approveBtn);bar.add(returnBtn);}
         var d=groupArgs();d.add("taskId",selectedTask.get("task_id"));
         request("TASK_DETAIL",d,r->{
             if(current().leader){
@@ -431,17 +524,22 @@ final class WorkspaceView extends JPanel {
                 });
                 archive.setForeground(new Color(0xA3231B));boolean editable=value(selectedTask,"task_status").equals("not_started");
                 edit.setEnabled(editable);archive.setEnabled(editable);titleRow.add(edit);titleRow.add(archive);titleRow.revalidate();
+                var editDescription=button("Sửa mô tả",edit::doClick);editDescription.setEnabled(editable);descBar.add(editDescription);descBar.revalidate();
             }
             stages.showRows(r.getAsJsonArray("stages"));
             history.showRows(r.getAsJsonArray("history"));evidence.showRows(r.getAsJsonArray("evidence"));
-            description.setText(value(r,"description"));var entries=new StringBuilder();
-            for(var entry:r.getAsJsonArray("comments")){
-                var c=entry.getAsJsonObject();entries.append(value(c,"full_name")).append("\n").append(value(c,"body")).append("\n\n");
+            var evRows=r.getAsJsonArray("evidence");
+            if(evRows.size()>0&&evRows.get(0).getAsJsonObject().has("submission_id")){
+                latest[0]=evRows.get(0).getAsJsonObject();
+                boolean pending=value(latest[0],"review_status").equals("pending");
+                boolean open=leader&&taskStatus.equals("in_progress")&&pending;
+                approveBtn.setEnabled(open);returnBtn.setEnabled(open);
             }
-            comments.setText(entries.length()==0?"Chưa có bình luận.":entries.toString());comments.setCaretPosition(0);
+            description.setText(r.get("description").isJsonNull()?"Chưa có mô tả.":value(r,"description"));
+            showComments.accept(r.getAsJsonArray("comments"));
         });
         panel.add(info,BorderLayout.NORTH);
-        panel.add(sections);var bar=actions();bar.add(button("Danh sách công việc",()->open(Page.TASKS)));
+        panel.add(sections);bar.add(button("Danh sách công việc",()->open(Page.TASKS)));
         panel.add(bar,BorderLayout.SOUTH);
         var side=card();side.add(heading("Phân công và cân bằng tải",18),BorderLayout.NORTH);
         var loads=AccountView.column();var anchor=new JPanel(new BorderLayout());anchor.setOpaque(false);anchor.add(loads,BorderLayout.NORTH);side.add(scroll(anchor));

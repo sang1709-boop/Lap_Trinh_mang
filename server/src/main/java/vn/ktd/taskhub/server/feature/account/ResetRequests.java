@@ -10,6 +10,7 @@ import vn.ktd.taskhub.server.security.SocketSession;
 public final class ResetRequests {
     private static final ExecutorService worker=new ThreadPoolExecutor(1,2,30,TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(64),new ThreadPoolExecutor.AbortPolicy());
+    public static void shutdown() { worker.shutdownNow(); }
     public static JsonObject enqueue(Properties config,String dbPassword,SocketSession socket,JsonObject input){
         var data=new JsonObject();
         String student=AccountActions.text(input,"studentId"),email=AccountActions.text(input,"email");
@@ -24,7 +25,7 @@ public final class ResetRequests {
             });}catch(RejectedExecutionException full){System.err.println("Hàng đợi yêu cầu khôi phục đã đầy.");}
         }
         var out=new JsonObject();
-        out.addProperty("message","Nếu thông tin phù hợp, mã xác nhận sẽ được gửi đến email đã đăng ký.");
+        out.addProperty("message","Nếu thông tin phù hợp, hãy liên hệ quản trị viên để nhận mã xác nhận.");
         return out;
     }
 }

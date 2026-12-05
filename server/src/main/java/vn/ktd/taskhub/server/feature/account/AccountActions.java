@@ -105,7 +105,7 @@ public final class AccountActions {
         update(db,"INSERT INTO security_events(subject_key,ip_address,kind,occurred_at) VALUES(?,INET6_ATON(?),?,NOW(3))",id,session.ip(),kind);
     }
     private void issue(String id,String e,String purpose,Long user,Long request)throws SQLException{
-        require(Mail.configured(),"SMTP_NOT_CONFIGURED");
+        require(Mail.configured(),"OPERATOR_UNAVAILABLE");
         require(hourly(id,"otp_issued")<5 && hourly(id,"otp_failed")<10,"OTP_LIMIT");
         String owner=" AND (user_id=? OR registration_id IN (SELECT request_id FROM registration_requests WHERE student_id=?))";
         require(number(db,"SELECT COUNT(*) FROM otp_challenges WHERE purpose=? AND issued_at>NOW(3)-INTERVAL 60 SECOND"+owner,purpose,user,id)==0,"WAIT_60_SECONDS");
@@ -122,7 +122,7 @@ public final class AccountActions {
         mail(e,"Mục đích: "+purpose+"\nMã yêu cầu: "+challenge+"\nOTP: "+code+"\nHiệu lực 5 phút.");
     }
     private void resetRequest()throws SQLException{
-        out.addProperty("message","Nếu thông tin phù hợp, mã xác nhận sẽ được gửi đến email đã đăng ký.");
+        out.addProperty("message","Nếu thông tin phù hợp, hãy liên hệ quản trị viên để nhận mã xác nhận.");
         var row=one(db,"SELECT user_id,student_id,email FROM users WHERE student_id=? AND email=?",get("studentId"),get("email"));
         if(row!=null){
             try{issue(text(row,"student_id"),text(row,"email"),"reset_password",row.get("user_id").getAsLong(),null);}

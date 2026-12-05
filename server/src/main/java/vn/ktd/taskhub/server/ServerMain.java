@@ -2,6 +2,11 @@ package vn.ktd.taskhub.server;
 
 import java.io.*;
 import java.net.*;
+import java.awt.GraphicsEnvironment;
+import javax.swing.SwingUtilities;
+import vn.ktd.taskhub.server.feature.account.Mail;
+import vn.ktd.taskhub.server.feature.account.ResetRequests;
+import vn.ktd.taskhub.shared.protocol.SecureSockets;
 import java.nio.file.*;
 import java.util.Properties;
 import java.util.concurrent.*;
@@ -32,34 +37,84 @@ public class ServerMain {
             java.util.Arrays.fill(secret, (char) 0);
         }
         final String dbPassword = password;
+        var monitor = new ServerMonitor();
         try (var workers = new ConnectionWorkers();
-                var server = new ServerSocket(Integer.parseInt(config.getProperty("server.port")), 50, login ? InetAddress.getLoopbackAddress() : null);
-                var jobs = new NotificationJobs(config,dbPassword)) {
-            if (login) jobs.start();
-            System.out.println("KTD TCP " + server.getLocalPort());
-            while (true) {
-                Socket socket = server.accept();
-                try { workers.execute(() -> serve(socket, new RequestRouter(config, dbPassword, socket.getInetAddress().getHostAddress()),jobs)); }
-                catch (RejectedExecutionException busy) { socket.close(); }
+                var server = SecureSockets.listen(config.getProperty("server.host", "127.0.0.1"),
+                        Integer.parseInt(config.getProperty("server.port")));
+                var jobs = new NotificationJobs(config, dbPassword)) {
+            String endpoint = server.getInetAddress().getHostAddress() + ":" + server.getLocalPort();
+            Runnable stop = () -> {
+                try { server.close(); } catch (IOException ignored) {}
+            };
+            var terminated = new CountDownLatch(1);
+            var shutdown = new Thread(() -> {
+                stop.run();
+                try { terminated.await(15, TimeUnit.SECONDS); }
+                catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+            });
+            Runtime.getRuntime().addShutdownHook(shutdown);
+            try {
+                if (!GraphicsEnvironment.isHeadless()) {
+                    Mail.setOperator(monitor::notice);
+                    SwingUtilities.invokeLater(() -> monitor.show(endpoint, stop));
+                }
+                if (login) jobs.start();
+                System.out.println("Listening TCP " + endpoint);
+                while (!server.isClosed()) {
+                    Socket socket = server.accept();
+                    monitor.clients.add(socket);
+                    try {
+                        workers.execute(() -> {
+                            try (socket) {
+                                serve(socket, new RequestRouter(config, dbPassword,
+                                        socket.getInetAddress().getHostAddress()), jobs, monitor);
+                            } catch (IOException ex) { System.err.println(ex.getMessage()); }
+                            finally { monitor.clients.remove(socket); }
+                        });
+                    } catch (RejectedExecutionException busy) {
+                        monitor.clients.remove(socket);
+                        socket.close();
+                    }
+                }
+            } catch (SocketException ex) {
+                if (!server.isClosed()) throw ex;
+            } finally {
+                stop.run();
+                monitor.stopped();
+                for (Socket client : monitor.clients) {
+                    try { client.close(); } catch (IOException ignored) {}
+                }
+                workers.shutdown();
+                try { workers.awaitTermination(12, TimeUnit.SECONDS); }
+                catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+                ResetRequests.shutdown();
+                jobs.close();
+                Mail.setOperator(null);
+                terminated.countDown();
+                try { Runtime.getRuntime().removeShutdownHook(shutdown); }
+                catch (IllegalStateException ignored) { /* JVM is already stopping. */ }
+                System.out.println("Stopped TCP " + endpoint);
             }
         }
     }
 
-    private static void serve(Socket socket, RequestRouter router, NotificationJobs jobs) {
+    static void serve(Socket socket, RequestRouter router, NotificationJobs jobs, ServerMonitor monitor) {
         String reason = "DISCONNECT";
         try (socket; var in = new DataInputStream(socket.getInputStream());
                 var out = new DataOutputStream(socket.getOutputStream())) {
             socket.setSoTimeout(90000);
             while (!router.finished()) {
                 var request = MessageCodec.read(in);
+                monitor.packet(socket, "RX", request);
                 var response = router.route(request);
                 synchronized (out) {
                     if (response.get("ok").getAsBoolean() && "NOTIFICATION_SUBSCRIBE".equals(request.get("action").getAsString())) {
                         jobs.listen(router.socketId(),router.userId(),event -> {
-                            synchronized (out) { MessageCodec.write(out,event); }
+                            synchronized (out) { MessageCodec.write(out,event); monitor.packet(socket, "TX", event); }
                         });
                     }
                     MessageCodec.write(out,response);
+                    monitor.packet(socket, "TX", response);
                 }
             }
         } catch (SocketTimeoutException timeout) {

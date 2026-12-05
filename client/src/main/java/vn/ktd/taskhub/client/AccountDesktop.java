@@ -6,6 +6,7 @@ import java.awt.*;
 import java.awt.event.*;
 import java.io.*;
 import java.net.*;
+import vn.ktd.taskhub.shared.protocol.SecureSockets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -34,7 +35,7 @@ public final class AccountDesktop {
         Map.entry("studentId","MSSV"),Map.entry("password","Mật khẩu"),Map.entry("oldPassword","Mật khẩu hiện tại"),
         Map.entry("newPassword","Mật khẩu mới"),Map.entry("confirmation","Nhập lại mật khẩu mới"),Map.entry("email","Email"),
         Map.entry("birthDate","Ngày sinh (dd/MM/yyyy)"),Map.entry("fullName","Họ tên"),Map.entry("requestId","Mã hồ sơ đăng ký"),
-        Map.entry("challengeId","Mã yêu cầu trong email"),Map.entry("code","OTP 6 chữ số"),Map.entry("groupId","Mã nhóm (trống = cá nhân)"),
+        Map.entry("challengeId","Mã yêu cầu do quản trị viên cung cấp"),Map.entry("code","OTP 6 chữ số"),Map.entry("groupId","Mã nhóm (trống = cá nhân)"),
         Map.entry("from","Từ ngày giờ (yyyy-MM-dd HH:mm:ss)"),Map.entry("to","Đến ngày giờ"),Map.entry("actorId","Mã người thực hiện"),
         Map.entry("action","Loại hành động"),Map.entry("targetId","Mã đối tượng"),Map.entry("beforeId","Trước mã nhật ký (trang sau)"));
     private final JFrame frame=new JFrame("KTD Task Hub – Tài khoản và nhật ký");
@@ -131,8 +132,8 @@ public final class AccountDesktop {
         title.setText(f==PUBLIC[0]?"Chào mừng quay lại":f==PUBLIC[1]?"Tạo tài khoản":f.label);
         hint.setText(f==PUBLIC[0]?"Đăng nhập bằng MSSV và mật khẩu của bạn.":
             f==PUBLIC[1]?"Vai trò Trưởng nhóm chỉ có khi bạn tạo nhóm.":
-            f==PUBLIC[2] && registrationChallenge!=null?"Nhập OTP 6 chữ số trong email đăng ký mới nhất.":
-            f.action.equals("VERIFY_OTP")?"Nhập mã yêu cầu và OTP trong cùng một email.":"");
+            f==PUBLIC[2] && registrationChallenge!=null?"Nhập OTP 6 chữ số do quản trị viên cung cấp.":
+            f.action.equals("VERIFY_OTP")?"Nhập mã yêu cầu và OTP do quản trị viên cung cấp.":"");
         hint.setVisible(!hint.getText().isEmpty());
         submit.setText(f.action.equals("VERIFY_OTP")?"Xác minh":f==PUBLIC[1]?"Tạo tài khoản":f.label);
         var pairGrid=new JPanel(new GridLayout(0,2,14,2));pairGrid.setOpaque(false);pairGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -141,12 +142,13 @@ public final class AccountDesktop {
             if(f==PUBLIC[2] && key.equals("challengeId") && registrationChallenge!=null)continue;
             if(f==PUBLIC[3] && key.equals("requestId") && registrationRequest!=null)continue;
             JTextField input=key.toLowerCase(Locale.ROOT).contains("password")||key.equals("confirmation")||key.equals("code")?new JPasswordField(22):new JTextField(22);
-            var label=AccountView.label(key.equals("challengeId")?"Mã yêu cầu (số ghi trong email)":LABEL.get(key),14,Font.BOLD,AccountView.INK);
+            var label=AccountView.label(key.equals("challengeId")?"Mã yêu cầu (do quản trị viên cung cấp)":LABEL.get(key),14,Font.BOLD,AccountView.INK);
             JPanel container=fields;
             if(f==PUBLIC[1]){
                 container=AccountView.column();pairGrid.add(container);input.setColumns(13);
                 if(key.equals("confirmation"))label.setText("Nhập lại mật khẩu");
             }
+            input.setName(key);
             label.setLabelFor(input);container.add(label);container.add(Box.createVerticalStrut(4));
             input.setAlignmentX(Component.LEFT_ALIGNMENT);
             input.setFont(hint.getFont().deriveFont(15f));
@@ -188,6 +190,19 @@ public final class AccountDesktop {
                     case "USER_NOT_FOUND" -> "Không tìm thấy tài khoản có email hoặc MSSV này.";
                     case "GROUP_RESPONSIBILITY" -> "Hãy bàn giao vai trò trưởng nhóm hoặc công việc đang giữ trước khi rời nhóm.";
                     case "SLOT_OVERLAP" -> "Ô này trùng một khung giờ đã có trong lịch.";
+                    case "PERMISSION_DENIED" -> "Bạn không có quyền thực hiện thao tác này.";
+                    case "TASK_NOT_IN_PROGRESS" -> "Công việc phải ở trạng thái Đang thực hiện. Hãy bấm Bắt đầu trước.";
+                    case "INVALID_STATUS_TRANSITION" -> "Không thể chuyển sang trạng thái này từ trạng thái hiện tại.";
+                    case "EVIDENCE_NOT_APPROVED" -> "Minh chứng mới nhất chưa được trưởng nhóm duyệt Đạt.";
+                    case "INVALID_EVIDENCE_FILES" -> "Tệp minh chứng không hợp lệ (1–5 tệp, pdf/docx/xlsx/pptx/png/jpg/jpeg/zip, tối đa 20MB).";
+                    case "ONLY_LEAF_TASK_ACCEPTS_EVIDENCE" -> "Chỉ công việc không có công đoạn con mới nhận minh chứng.";
+                    case "NOT_LATEST_SUBMISSION", "SUBMISSION_ALREADY_REVIEWED" -> "Bản nộp này đã được xử lý hoặc không còn là bản mới nhất. Hãy tải lại.";
+                    case "COMMENT_RATE_LIMITED" -> "Bạn gửi bình luận quá nhanh. Đợi vài giây rồi thử lại.";
+                    case "INVALID_COMMENT_BODY" -> "Bình luận phải từ 1 đến 500 ký tự.";
+                    case "COMMENT_NOT_FOUND" -> "Không tìm thấy bình luận.";
+                    case "COMMENT_ALREADY_HIDDEN" -> "Bình luận này đã bị ẩn.";
+                    case "REVIEW_REASON_REQUIRED" -> "Cần nhập lý do khi trả lại.";
+                    case "SELF_REVIEW_CONFIRMATION_REQUIRED" -> "Cần xác nhận tự duyệt.";
                     default -> reply.get("error").getAsString();
                 }));
             }catch(IOException ex){disconnect();render(false,"Mất kết nối. Vui lòng đăng nhập lại.");}
@@ -209,7 +224,7 @@ public final class AccountDesktop {
         if(f.action.equals("VERIFY_OTP")){
             if(f==PUBLIC[2] && registrationChallenge!=null)data.addProperty("challengeId",registrationChallenge);
             if(!data.get("challengeId").getAsString().matches("[0-9]+")){
-                result.setText("Nhập số ở dòng Mã yêu cầu trong email.");return;
+                result.setText("Nhập số ở dòng Mã yêu cầu do quản trị viên cung cấp.");return;
             }
             if(!inputs.get("code").getText().matches("[0-9]{6}")){
                 result.setText("OTP phải gồm đúng 6 chữ số.");return;
@@ -242,7 +257,7 @@ public final class AccountDesktop {
         worker.execute(()->{
             try{
                 if(socket==null){
-                    socket=new Socket();socket.connect(new InetSocketAddress(settings.getProperty("server.host"),Integer.parseInt(settings.getProperty("server.port"))),5000);
+                    socket=SecureSockets.connect(settings.getProperty("server.host"),Integer.parseInt(settings.getProperty("server.port")));
                     channel=new vn.ktd.taskhub.client.network.SessionChannel(socket,this::inboxChanged);
                 }
                 var reply=channel.exchange(f.action,data);
@@ -258,7 +273,7 @@ public final class AccountDesktop {
                             registrationRequest=!verified && payload.has("requestId")?payload.get("requestId").getAsString():null;
                             menu.setEnabled(true);submit.setEnabled(true);
                             menu.setSelectedItem(verified?PUBLIC[0]:PUBLIC[2]);
-                            result.setText(verified?"Đã xác minh đăng ký. Bạn có thể đăng nhập.":"Kiểm tra hộp thư để lấy OTP. Mã có hiệu lực 5 phút.");
+                            result.setText(verified?"Đã xác minh đăng ký. Bạn có thể đăng nhập.":"Liên hệ quản trị viên để lấy OTP. Mã có hiệu lực 5 phút.");
                             inputs.get(verified?"studentId":"code").requestFocusInWindow();
                         });
                         return;
@@ -289,7 +304,7 @@ public final class AccountDesktop {
                     }else message=describe(payload);
                 }else{
                     message=reply.get("error").getAsString();
-                    if(message.equals("INVALID_OTP"))message="Mã xác minh sai hoặc đã hết hạn. Kiểm tra email mới nhất.";
+                    if(message.equals("INVALID_OTP"))message="Mã xác minh sai hoặc đã hết hạn. Liên hệ quản trị viên để kiểm tra mã.";
                     if(message.equals("SCHOOL_EMAIL_REQUIRED"))message="Vui lòng đăng ký bằng email thuộc tên miền của trường.";
                     if(message.equals("LOGIN_FAILED"))message="Không thể đăng nhập với thông tin đã cung cấp.";
                     if(message.equals("SESSION_EXPIRED"))disconnect();
@@ -302,7 +317,7 @@ public final class AccountDesktop {
     }
     private static String describe(JsonObject payload){
         if(payload.has("message"))return payload.get("message").getAsString();
-        if(payload.has("requestId"))return "Mã hồ sơ đăng ký: "+payload.get("requestId").getAsString()+". Mở email để lấy mã yêu cầu và OTP.";
+        if(payload.has("requestId"))return "Mã hồ sơ đăng ký: "+payload.get("requestId").getAsString()+". Liên hệ quản trị viên để lấy mã yêu cầu và OTP.";
         if(payload.has("profile")){
             var p=payload.getAsJsonObject("profile");return p.get("full_name").getAsString()+" · "+p.get("student_id").getAsString()
                 +"\n"+p.get("email").getAsString()+"\nNgày sinh: "+p.get("birth_date").getAsString();
@@ -320,4 +335,3 @@ public final class AccountDesktop {
         return "Thành công.";
     }
 }
-
