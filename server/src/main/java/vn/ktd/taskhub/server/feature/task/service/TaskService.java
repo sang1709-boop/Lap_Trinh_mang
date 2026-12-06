@@ -358,10 +358,6 @@ public final class TaskService {
             UPDATE tasks SET title=?, description=?, priority=?, estimated_hours=?, deadline=?, deadline_version=?
             WHERE task_id=?
             """, title, description, priority, newHours, newDeadline, deadlineVer, taskId);
-        TaskDao.insertRevision(db, taskId, "TASK_UPDATE", actor, parentId,
-            task.get("assignment_id").getAsLong(), task.get("round_no").getAsInt(),
-            str(task, "task_type"), str(task, "task_status"), false, newHours, newDeadline, deadlineVer,
-            null, null, false, null, null, null);
 
         JsonObject oldVal = new JsonObject();
         oldVal.addProperty("title", str(task, "title"));
@@ -474,10 +470,6 @@ public final class TaskService {
             if (usedBySiblings + delta > ancHours + 1e-6) {
                 double requiredAncHours = usedBySiblings + delta;
                 TaskDao.executeUpdate(db, "UPDATE tasks SET estimated_hours=? WHERE task_id=?", requiredAncHours, ancId);
-                TaskDao.insertRevision(db, ancId, "BUDGET_CASCADE: " + reason, actor, optLong(anc, "parent_task_id"),
-                    anc.get("assignment_id").getAsLong(), anc.get("round_no").getAsInt(), str(anc, "task_type"),
-                    str(anc, "task_status"), false, requiredAncHours, Timestamp.valueOf(str(anc, "deadline")),
-                    anc.get("deadline_version").getAsInt(), null, null, false, null, null, null);
                 JsonObject o = new JsonObject(); o.addProperty("estimatedHours", ancHours);
                 JsonObject n = new JsonObject(); n.addProperty("estimatedHours", requiredAncHours); n.addProperty("reason", reason);
                 AuditTrail.append(db, session, actor, groupId, "TASK_BUDGET_INCREASE", "task", String.valueOf(ancId), o, n, null);
@@ -485,10 +477,6 @@ public final class TaskService {
         }
 
         TaskDao.executeUpdate(db, "UPDATE tasks SET estimated_hours=? WHERE task_id=?", newHours, taskId);
-        TaskDao.insertRevision(db, taskId, reason, actor, optLong(target, "parent_task_id"),
-            target.get("assignment_id").getAsLong(), target.get("round_no").getAsInt(), str(target, "task_type"),
-            st, false, newHours, Timestamp.valueOf(str(target, "deadline")),
-            target.get("deadline_version").getAsInt(), null, null, false, null, null, null);
         JsonObject oldVal = new JsonObject(); oldVal.addProperty("estimatedHours", oldHours);
         JsonObject newVal = new JsonObject(); newVal.addProperty("estimatedHours", newHours); newVal.addProperty("reason", reason);
         AuditTrail.append(db, session, actor, groupId, "TASK_BUDGET_INCREASE", "task", String.valueOf(taskId), oldVal, newVal, null);
@@ -522,11 +510,6 @@ public final class TaskService {
                 TaskDao.executeUpdate(db, "UPDATE tasks SET task_status='cancelled', cancelled_at=NOW(3), cancel_reason=? WHERE task_id=?", reason, nid);
                 TaskDao.insertStatusHistory(db, nid, actor, st, "cancelled");
                 TaskDao.executeUpdate(db, "UPDATE evidence_submissions SET review_status='superseded', superseded_at=NOW(3) WHERE task_id=? AND review_status='pending'", nid);
-                TaskDao.insertRevision(db, nid, reason, actor, optLong(node, "parent_task_id"),
-                    node.get("assignment_id").getAsLong(), node.get("round_no").getAsInt(), str(node, "task_type"),
-                    "cancelled", false, node.get("estimated_hours").getAsDouble(),
-                    Timestamp.valueOf(str(node, "deadline")), node.get("deadline_version").getAsInt(),
-                    null, null, false, null, null, null);
                 Long owner = optLong(node, "assignee_user_id");
                 if (owner != null) enqueueNotify(db, "task_cancel:" + nid, owner, groupId, nid, "TASK_CANCELLED", null);
             }
@@ -558,11 +541,6 @@ public final class TaskService {
         for (JsonObject node : subtree) {
             long nid = node.get("task_id").getAsLong();
             TaskDao.executeUpdate(db, "UPDATE tasks SET deleted_at=NOW(3) WHERE task_id=?", nid);
-            TaskDao.insertRevision(db, nid, "TASK_DELETE", actor, optLong(node, "parent_task_id"),
-                node.get("assignment_id").getAsLong(), node.get("round_no").getAsInt(), str(node, "task_type"),
-                str(node, "task_status"), true, node.get("estimated_hours").getAsDouble(),
-                Timestamp.valueOf(str(node, "deadline")), node.get("deadline_version").getAsInt(),
-                null, null, false, null, null, null);
             Long owner = optLong(node, "assignee_user_id");
             if (owner != null) enqueueNotify(db, "task_delete:" + nid, owner, groupId, nid, "TASK_DELETED", null);
         }
@@ -711,20 +689,16 @@ public final class TaskService {
             Timestamp nodeDeadline = Timestamp.valueOf(str(node, "deadline"));
             Timestamp effectiveDeadline = (nid == taskId || nodeDeadline.before(newDeadline)) ? newDeadline : nodeDeadline;
 
-            Long assignId = optLong(node, "assignment_id");
             if (currentOwner == null || finalOwner != currentOwner) {
-                if (assignId != null) TaskDao.closeCurrentAssignment(db, assignId);
-                assignId = TaskDao.insertAssignment(db, nid, finalOwner, actor, nextRound, "reopen", reason);
+                Long oldAssign = optLong(node, "assignment_id");
+                if (oldAssign != null) TaskDao.closeCurrentAssignment(db, oldAssign);
+                TaskDao.insertAssignment(db, nid, finalOwner, actor, nextRound, "reopen", reason);
             }
             TaskDao.executeUpdate(db, """
                 UPDATE tasks SET task_status='in_progress', completed_at=NULL, round_no=?, deadline=?, deadline_version=?
                 WHERE task_id=?
                 """, nextRound, effectiveDeadline, nextVer, nid);
             TaskDao.insertStatusHistory(db, nid, actor, "completed", "in_progress");
-            TaskDao.insertRevision(db, nid, reason, actor, optLong(node, "parent_task_id"),
-                assignId, nextRound, str(node, "task_type"), "in_progress", false,
-                node.get("estimated_hours").getAsDouble(), effectiveDeadline, nextVer,
-                null, null, false, null, null, null);
             enqueueNotify(db, "task_reopen:" + nid, finalOwner, groupId, nid, "TASK_REOPENED", null);
         }
 
@@ -875,6 +849,42 @@ public final class TaskService {
         JsonObject out = new JsonObject();
         out.add("submissions", TaskDao.listSubmissions(db, taskId));
         return out;
+    }
+
+    // --- 3.3.4 Tải nội dung tệp minh chứng để chủ nhóm / người nộp xem trực tiếp ---
+    public static JsonObject downloadEvidence(Connection db, SocketSession session, JsonObject in) throws SQLException {
+        long actor = session.authenticatedUser();
+        long submissionId = reqLong(in, "submissionId");
+        int slotNo = optLong(in, "slotNo") != null ? optLong(in, "slotNo").intValue() : 1;
+
+        JsonObject row = TaskDao.queryOne(db, """
+            SELECT t.group_id, es.submitted_by, ef.file_name, ef.content_type, ef.storage_path
+            FROM evidence_submissions es
+            JOIN tasks t ON t.task_id = es.task_id
+            JOIN evidence_files ef ON ef.submission_id = es.submission_id
+            WHERE es.submission_id = ? AND ef.slot_no = ? AND t.deleted_at IS NULL
+            """, submissionId, slotNo);
+        require(row != null, "EVIDENCE_NOT_FOUND");
+
+        long groupId = row.get("group_id").getAsLong();
+        JsonObject membership = requireActiveMember(db, groupId, actor, false);
+        long submittedBy = row.get("submitted_by").getAsLong();
+        require(isLeader(membership) || submittedBy == actor, "PERMISSION_DENIED");
+
+        Path path = Path.of(str(row, "storage_path"));
+        require(Files.isRegularFile(path), "EVIDENCE_FILE_MISSING");
+        try {
+            byte[] bytes = Files.readAllBytes(path);
+            String encoded = Base64.getEncoder().encodeToString(bytes);
+            require(encoded.length() <= vn.ktd.taskhub.shared.protocol.MessageCodec.MAX_BYTES - 2048, "FILE_TOO_LARGE_FOR_FRAME");
+            JsonObject out = new JsonObject();
+            out.addProperty("fileName", str(row, "file_name"));
+            out.addProperty("contentType", str(row, "content_type"));
+            out.addProperty("base64Content", encoded);
+            return out;
+        } catch (IOException ex) {
+            throw new SQLException("EVIDENCE_READ_ERROR", ex);
+        }
     }
 
     private static List<JsonObject> collectAncestorsFromRoot(Connection db, JsonObject node) throws SQLException {
