@@ -29,8 +29,15 @@ final class SwingCheck {
             });
             var profile=awaitButton(frame,"New Name");
             SwingUtilities.invokeAndWait(profile::doClick);
-            var logout=awaitButton(frame,"Đăng xuất");
-            SwingUtilities.invokeAndWait(logout::doClick);
+            SwingUtilities.invokeAndWait(()->{
+                JMenuItem item=(JMenuItem)((JPopupMenu)MenuSelectionManager.defaultManager().getSelectedPath()[0]).getComponent(0);
+                item.doClick();
+            });
+            SwingUtilities.invokeAndWait(profile::doClick);
+            SwingUtilities.invokeAndWait(()->{
+                var menu=(JPopupMenu)MenuSelectionManager.defaultManager().getSelectedPath()[0];
+                get(menu,JMenuItem.class,item->"Đăng xuất".equals(item.getText())).doClick();
+            });
             awaitButton(frame,"Đăng nhập");
             System.out.println("PASS Swing: login, profile, logout");
         } finally { SwingUtilities.invokeAndWait(frame::dispose); }
@@ -56,12 +63,19 @@ final class SwingCheck {
         if(frame[0]==null)throw new AssertionError("Missing Server monitor",failure.get());
         try {
             String[] endpoint={null};
-            SwingUtilities.invokeAndWait(()->endpoint[0]=get(frame[0],JLabel.class,l->l.getText().contains("Listening")).getText());
+            SwingUtilities.invokeAndWait(()->endpoint[0]=get(frame[0],JLabel.class,l->l.getText().startsWith("Đang lắng nghe")).getText());
             int port=Integer.parseInt(endpoint[0].substring(endpoint[0].lastIndexOf(':')+1));
             try(var client=vn.ktd.taskhub.shared.protocol.SecureSockets.connect("localhost",port)){
                 Smoke.ok(Smoke.call(client,"PING"));
+                awaitCount(frame[0],1);
+                try(var second=vn.ktd.taskhub.shared.protocol.SecureSockets.connect("localhost",port)){
+                    Smoke.ok(Smoke.call(second,"PING"));
+                    awaitCount(frame[0],2);
+                }
+                awaitCount(frame[0],1);
                 SwingUtilities.invokeAndWait(()->get(frame[0],JButton.class,b->"Dừng Server".equals(b.getText())).doClick());
                 main.join(15000);
+                awaitCount(frame[0],0);
                 if(main.isAlive() || failure.get()!=null)throw new AssertionError("Stop failed",failure.get());
                 client.setSoTimeout(3000);
                 if(client.getInputStream().read()!=-1)throw new AssertionError("Client still connected");
@@ -71,6 +85,16 @@ final class SwingCheck {
             }
             System.out.println("PASS Swing Server stop with active client and port rebind");
         }finally{SwingUtilities.invokeAndWait(frame[0]::dispose);}
+    }
+
+    private static void awaitCount(JFrame frame,int expected)throws Exception{
+        for(int attempt=0;attempt<50;attempt++){
+            String[] count={null};
+            SwingUtilities.invokeAndWait(()->count[0]=get(frame,JLabel.class,l->"clientCount".equals(l.getName())).getText());
+            if(Integer.toString(expected).equals(count[0]))return;
+            Thread.sleep(100);
+        }
+        throw new AssertionError("Sai số client đang kết nối, mong đợi "+expected);
     }
 
     private static void submit(JFrame f) {

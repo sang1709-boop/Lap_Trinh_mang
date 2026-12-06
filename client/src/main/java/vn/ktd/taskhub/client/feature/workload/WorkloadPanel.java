@@ -5,6 +5,7 @@ import java.awt.*;
 import java.time.LocalDate;
 import javax.swing.*;
 import vn.ktd.taskhub.client.feature.TeamPanel;
+import vn.ktd.taskhub.client.AccountView;
 
 public final class WorkloadPanel extends TeamPanel {
     private final JTextField date=new JTextField(LocalDate.now().toString(),10), capacity=new JTextField(5);
@@ -23,11 +24,22 @@ public final class WorkloadPanel extends TeamPanel {
     private final JButton confirm=button("Xác nhận giao việc",this::confirm);
     public WorkloadPanel(Caller caller,long group,boolean leader) {
         super(caller,group,leader);
-        add(stack(line("Kỳ",period,"Ngày trong kỳ",date,button("Xem tải",this::refresh)),
+        vn.ktd.taskhub.client.AccountView.buttonPrimary(confirm);
+        for(var f:new JTextField[]{date,capacity,title,hours,due,receiver})vn.ktd.taskhub.client.AccountView.input(f);
+        vn.ktd.taskhub.client.AccountView.styleComboBox(period);
+        preview.setForeground(new Color(0x3F4A5E));
+        preview.setFont(preview.getFont().deriveFont(Font.PLAIN,14f));
+        setBorder(null);
+        var settings=AccountView.card();
+        var settingsTitle=new JLabel("Kỳ làm việc và quỹ giờ");
+        settingsTitle.setFont(settingsTitle.getFont().deriveFont(Font.BOLD,17f));
+        settings.add(settingsTitle,BorderLayout.NORTH);
+        settings.add(stack(line("Kỳ",period,"Ngày trong kỳ",date,button("Xem tải",this::refresh)),
                 line("Quỹ giờ của tôi",capacity,button("Lưu quỹ giờ",()->{
                     var d=base();d.addProperty("hours",capacity.getText());caller.send("CAPACITY_SAVE",d,r->refresh());
-                }))),BorderLayout.NORTH);
-        var tabs=new JTabbedPane();tabs.addTab("Mức tải",loads);
+                }))),BorderLayout.CENTER);
+        add(settings,BorderLayout.NORTH);
+        var tabs=vn.ktd.taskhub.client.AccountView.tabs();tabs.addTab("Mức tải",loads);
         if(leader) {
             var balances=new JPanel(new BorderLayout());balances.add(moves);
             balances.add(button("Mô phỏng chuyển việc đã chọn",()->{
@@ -39,13 +51,18 @@ public final class WorkloadPanel extends TeamPanel {
             ranked.add(button("Chọn người nhận",()->{
                 var sel=candidates.selected();if(sel!=null){receiver.setText(sel.get("userId").getAsString());simulate();}
             }),BorderLayout.SOUTH);tabs.addTab("Ứng viên",ranked);
-            add(stack(line("Tên việc",title,"Giờ dự kiến",hours,"Hạn (yyyy-MM-dd)",due),
+            var assignment=AccountView.card();
+            var assignmentTitle=new JLabel("Phân công công việc");
+            assignmentTitle.setFont(settingsTitle.getFont());
+            assignment.add(assignmentTitle,BorderLayout.NORTH);
+            assignment.add(stack(line("Tên việc",title,"Giờ dự kiến",hours,"Hạn (yyyy-MM-dd)",due),
                     line("Mã người nhận",receiver,button("Gợi ý người nhận",()->caller.send("WORKLOAD_SUGGEST",draft(),r->{
                         candidates.showRows(r.getAsJsonArray("candidates"));tabs.setSelectedComponent(ranked);
                     })),button("Mô phỏng",this::simulate),confirm,button("Bỏ bản nháp",this::clear)),
-                    line(preview)),BorderLayout.SOUTH);
+                    line(preview)),BorderLayout.CENTER);
+            add(assignment,BorderLayout.SOUTH);
         }
-        add(tabs);confirm.setEnabled(false);refresh();
+        var results=AccountView.card();results.add(tabs);add(results);confirm.setEnabled(false);refresh();
     }
     private JsonObject base(){var d=input();d.addProperty("period",period.getSelectedIndex()==0?"week":"month");d.addProperty("date",date.getText());return d;}
     private JsonObject draft(){

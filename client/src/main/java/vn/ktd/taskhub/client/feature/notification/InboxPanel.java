@@ -17,6 +17,10 @@ public final class InboxPanel extends TeamPanel {
     private Long before;
     public InboxPanel(Caller caller,IntConsumer badge) {
         super(caller,0,false);this.badge=badge;
+        count.setFont(vn.ktd.taskhub.client.AccountView.font(14,Font.BOLD));
+        count.setForeground(new Color(0x1B2F94));
+        vn.ktd.taskhub.client.AccountView.styleComboBox(status);
+        vn.ktd.taskhub.client.AccountView.input(kind);
         add(line(count,"Trạng thái",status,"Loại",kind,button("Lọc",this::refresh)),BorderLayout.NORTH);
         add(grid);grid.onOpen(this::open);
         add(line(button("Mở thông báo",this::open),button("Trang đầu",this::refresh),next),BorderLayout.SOUTH);
@@ -47,6 +51,8 @@ public final class InboxPanel extends TeamPanel {
                         +"\nHạn: "+val(t,"deadline")+" · "+val(t,"hours")+" giờ\n"+val(t,"description");
             }
             var text=new JTextArea(body,7,38);
+            text.setFont(vn.ktd.taskhub.client.AccountView.font(14,Font.PLAIN));
+            text.setForeground(new Color(0x141B2D));text.setBackground(Color.WHITE);
             text.setWrapStyleWord(true);text.setLineWrap(true);text.setEditable(false);
             JOptionPane.showMessageDialog(this,new JScrollPane(text),n.get("title").getAsString(),JOptionPane.INFORMATION_MESSAGE);
         });

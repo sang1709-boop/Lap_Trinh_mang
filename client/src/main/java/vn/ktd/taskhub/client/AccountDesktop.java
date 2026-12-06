@@ -82,9 +82,9 @@ public final class AccountDesktop {
         var body=new JPanel(new BorderLayout());
         var intro=AccountView.introduction();
         body.add(intro,BorderLayout.WEST);
-        var card=AccountView.rounded(Color.WHITE,AccountView.LINE,24);
+        var card=AccountView.rounded(Color.WHITE,AccountView.LINE,16);
         card.setLayout(new GridBagLayout());
-        card.setBorder(BorderFactory.createEmptyBorder(26,28,26,28));
+        card.setBorder(BorderFactory.createEmptyBorder(32,36,32,36));
         links.setOpaque(false);
         tabs.setBackground(new Color(0xEEF1F7));
         var row=new GridBagConstraints();
@@ -96,6 +96,7 @@ public final class AccountDesktop {
         AccountView.onChange(result,()->result.setVisible(result.getDocument().getLength()>0));
         for(var part:new JComponent[]{tabs,menu,title,hint,fields,submit,links,result})card.add(part,row);
         AccountView.button(submit,AccountView.BLUE,Color.WHITE);
+        submit.setBorder(BorderFactory.createEmptyBorder(14,18,14,18));
         var stage=new JPanel(new GridBagLayout());
         stage.setBackground(AccountView.CANVAS);
         stage.add(card);
@@ -111,7 +112,9 @@ public final class AccountDesktop {
     private void link(JPanel panel,Form target,String caption){
         var button=new JButton(caption);
         boolean active=menu.getSelectedItem()==target;
-        AccountView.button(button,active?new Color(0xE8EDFD):Color.WHITE,AccountView.BLUE);
+        AccountView.button(button,active?Color.WHITE:new Color(0xEEF1F7),active?AccountView.INK:AccountView.MUTED);
+        button.putClientProperty("flat.noOutline",Boolean.TRUE);
+        button.setFont(AccountView.font(15,active?Font.BOLD:Font.PLAIN));
         button.addActionListener(e->{if(menu.isEnabled())menu.setSelectedItem(target);});
         panel.add(button);
     }
@@ -149,12 +152,15 @@ public final class AccountDesktop {
                 if(key.equals("confirmation"))label.setText("Nhập lại mật khẩu");
             }
             input.setName(key);
-            label.setLabelFor(input);container.add(label);container.add(Box.createVerticalStrut(4));
+            label.setLabelFor(input);
             input.setAlignmentX(Component.LEFT_ALIGNMENT);
-            input.setFont(hint.getFont().deriveFont(15f));
-            input.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(0x8A94A8)),
-                BorderFactory.createEmptyBorder(8,10,8,10)));
-            container.add(input);container.add(Box.createVerticalStrut(9));inputs.put(key,input);
+            if(f==PUBLIC[0] && input instanceof JPasswordField password)
+                container.add(AccountView.loginPassword(password));
+            else {
+                container.add(label);container.add(Box.createVerticalStrut(4));
+                AccountView.input(input);container.add(input);
+            }
+            container.add(Box.createVerticalStrut(9));inputs.put(key,input);
         }
         if(f==PUBLIC[1]){
             fields.add(AccountView.passwordMeter((JPasswordField)inputs.get("password"),inputs.get("studentId")));

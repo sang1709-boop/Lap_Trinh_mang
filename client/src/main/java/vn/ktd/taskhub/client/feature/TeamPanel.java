@@ -22,18 +22,19 @@ public abstract class TeamPanel extends JPanel {
     protected JsonObject input() {var d=new JsonObject();d.addProperty("groupId",group);return d;}
     protected static JButton button(String title,Runnable run) {
         var b=new JButton(title);
-        vn.ktd.taskhub.client.AccountView.button(b,new Color(0xE8EDFD),new Color(0x1B2F94));
+        vn.ktd.taskhub.client.AccountView.buttonSecondary(b);
+        b.setFont(vn.ktd.taskhub.client.AccountView.font(14,Font.BOLD));
         b.setBorder(BorderFactory.createEmptyBorder(7,10,7,10));
         b.addActionListener(e->run.run());return b;
     }
     protected static JPanel line(Object... parts) {
-        var p=new JPanel(new FlowLayout(FlowLayout.LEADING));
-        p.setBackground(Color.WHITE);
+        var p=new JPanel(new FlowLayout(FlowLayout.LEADING,8,4));
+        p.setOpaque(false);
         for(Object part:parts) p.add(part instanceof Component c?c:new JLabel(part.toString()));
         return p;
     }
     protected static JPanel stack(JComponent... parts) {
-        var p=new JPanel();p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));
+        var p=new JPanel();p.setOpaque(false);p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));
         for(var part:parts)p.add(part);return p;
     }
     protected static String val(JsonObject row,String key) {
@@ -59,21 +60,42 @@ public abstract class TeamPanel extends JPanel {
             this.keys=keys;
             model=new DefaultTableModel(labels,0) {public boolean isCellEditable(int r,int c){return false;}};
             table.setModel(model);table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-            table.setRowHeight(32);table.setShowVerticalLines(false);
-            table.setGridColor(new Color(0xE3E8F0));
-            table.setSelectionBackground(new Color(0xE8EDFD));table.setSelectionForeground(new Color(0x141B2D));
-            table.getTableHeader().setBackground(new Color(0xF4F6FA));
-            table.setFillsViewportHeight(true);setViewportView(table);
-            setColumnHeaderView(table.getTableHeader());
-            table.getTableHeader().setPreferredSize(new Dimension(0,36));
-            table.getTableHeader().setFont(table.getFont().deriveFont(Font.BOLD));
+            vn.ktd.taskhub.client.AccountView.styleTable(table);
+            setViewportView(table);
             table.setDefaultRenderer(Object.class,new DefaultTableCellRenderer(){
                 public Component getTableCellRendererComponent(JTable t,Object v,boolean selected,boolean focus,int r,int c){
                     var cell=super.getTableCellRendererComponent(t,v,selected,focus,r,c);
-                    if(!selected)cell.setBackground(switch(String.valueOf(v)){
-                        case "Xanh" -> new Color(210,240,216); case "Vàng" -> new Color(255,238,180);
-                        case "Đỏ" -> new Color(255,208,204); default -> t.getBackground();
-                    });
+                    ((JComponent)cell).setBorder(BorderFactory.createEmptyBorder(0,8,0,8));
+                    if(!selected){
+                        cell.setBackground(t.getBackground());
+                        boolean status=switch(String.valueOf(v)){
+                            case "Xanh","An toàn","Vàng","Sắp hạn","Đỏ","Quá hạn",
+                                 "Hoàn thành","Đạt","Đang thực hiện","Chờ chấm" -> true;
+                            default -> false;};
+                        cell.setForeground(switch(String.valueOf(v)){
+                            case "Xanh","An toàn","Hoàn thành","Đạt" -> new Color(0x13693A);
+                            case "Vàng","Sắp hạn","Chờ chấm" -> new Color(0x7A4B00);
+                            case "Đỏ","Quá hạn" -> new Color(0xA3231B);
+                            case "Đang thực hiện" -> new Color(0x1B2F94);
+                            default -> new Color(0x141B2D);});
+                        cell.setFont(cell.getFont().deriveFont(status?Font.BOLD:Font.PLAIN));
+                        if(status && !focus){
+                            var fill=switch(String.valueOf(v)){
+                                case "Xanh","An toàn","Hoàn thành","Đạt" -> new Color(0xE3F5EA);
+                                case "Vàng","Sắp hạn","Chờ chấm" -> new Color(0xFFF1CC);
+                                case "Đỏ","Quá hạn" -> new Color(0xFDE5E3);
+                                default -> new Color(0xE8EDFD);
+                            };
+                            var badge=vn.ktd.taskhub.client.AccountView.rounded(fill,fill,16);
+                            badge.setLayout(new BorderLayout());
+                            badge.setBorder(BorderFactory.createEmptyBorder(2,8,2,8));
+                            var caption=new JLabel(String.valueOf(v));
+                            caption.setForeground(cell.getForeground());caption.setFont(cell.getFont());badge.add(caption);
+                            var wrap=new JPanel(new GridBagLayout());wrap.setBackground(t.getBackground());
+                            var place=new GridBagConstraints();place.weightx=1;place.anchor=GridBagConstraints.WEST;
+                            place.insets=new Insets(0,6,0,0);wrap.add(badge,place);return wrap;
+                        }
+                    }
                     return cell;
                 }
             });
@@ -85,7 +107,13 @@ public abstract class TeamPanel extends JPanel {
         }
         public JsonObject selected() {int r=table.getSelectedRow(); return r<0?null:rows.get(r).getAsJsonObject();}
         public void onOpen(Runnable run){
-            table.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(e.getClickCount()==2)run.run();}});
+            table.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){
+                if(SwingUtilities.isLeftMouseButton(e)&&e.getClickCount()==2&&table.rowAtPoint(e.getPoint())>=0)run.run();
+            }});
+            table.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,0),"openRow");
+            table.getActionMap().put("openRow",new AbstractAction(){
+                public void actionPerformed(ActionEvent e){if(table.getSelectedRow()>=0)run.run();}
+            });
         }
     }
 }

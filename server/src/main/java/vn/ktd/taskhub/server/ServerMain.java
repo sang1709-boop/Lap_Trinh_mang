@@ -114,7 +114,7 @@ public class ServerMain {
                         });
                     }
                     MessageCodec.write(out,response);
-                    monitor.packet(socket, "TX", response);
+                    monitor.packet(socket, "TX", response, request.get("action"));
                 }
             }
         } catch (SocketTimeoutException timeout) {
