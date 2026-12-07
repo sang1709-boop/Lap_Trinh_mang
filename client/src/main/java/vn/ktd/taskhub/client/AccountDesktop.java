@@ -52,6 +52,7 @@ public final class AccountDesktop {
     private final Properties settings=new Properties();
     private Socket socket;
     private vn.ktd.taskhub.client.network.SessionChannel channel;
+    private JPanel registrationGrid;
     private JPanel signIn;
     private JScrollPane accountForm;
     private WorkspaceView workspace;
@@ -102,12 +103,19 @@ public final class AccountDesktop {
         stage.add(card);
         var scroll=new JScrollPane(stage);
         scroll.setBorder(null);scroll.getVerticalScrollBar().setUnitIncrement(18);
+        scroll.getViewport().addChangeListener(e->layoutRegistration(scroll.getViewport().getWidth()));
         body.add(scroll);
         body.addComponentListener(new ComponentAdapter(){public void componentResized(ComponentEvent e){
             intro.setVisible(body.getWidth()>=880);
         }});
         signIn=body;accountForm=scroll;frame.setContentPane(body);
         menu.addActionListener(e->form());submit.addActionListener(e->send());form();
+    }
+    private void layoutRegistration(int width){
+        if(registrationGrid==null || width<=0)return;
+        var layout=(GridLayout)registrationGrid.getLayout();
+        int columns=width<540?1:2;
+        if(layout.getColumns()!=columns){layout.setColumns(columns);registrationGrid.revalidate();}
     }
     private void link(JPanel panel,Form target,String caption){
         var button=new JButton(caption);
@@ -140,7 +148,11 @@ public final class AccountDesktop {
         hint.setVisible(!hint.getText().isEmpty());
         submit.setText(f.action.equals("VERIFY_OTP")?"Xác minh":f==PUBLIC[1]?"Tạo tài khoản":f.label);
         var pairGrid=new JPanel(new GridLayout(0,2,14,2));pairGrid.setOpaque(false);pairGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
-        if(f==PUBLIC[1])fields.add(pairGrid);
+        registrationGrid=f==PUBLIC[1]?pairGrid:null;
+        if(registrationGrid!=null){
+            fields.add(registrationGrid);
+            layoutRegistration(accountForm.getViewport().getWidth());
+        }
         for(String key:f.fields){
             if(f==PUBLIC[2] && key.equals("challengeId") && registrationChallenge!=null)continue;
             if(f==PUBLIC[3] && key.equals("requestId") && registrationRequest!=null)continue;

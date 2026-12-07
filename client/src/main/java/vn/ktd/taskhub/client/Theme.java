@@ -158,6 +158,7 @@ public final class Theme {
         bar.setForeground(foreground);
         bar.setBackground(SUBTLE);
         bar.setBorder(BorderFactory.createEmptyBorder());
-        bar.setPreferredSize(new Dimension(bar.getPreferredSize().width, 8));
+        bar.setPreferredSize(new Dimension(bar.getPreferredSize().width, SPACE_8));
+        bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, SPACE_8));
     }
 }
