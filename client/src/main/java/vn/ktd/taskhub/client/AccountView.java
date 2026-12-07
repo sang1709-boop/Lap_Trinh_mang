@@ -22,8 +22,6 @@ import java.awt.event.FocusEvent;
  * that turns primary blue on focus, tables with 44px rows and a #F7F8FB
  * header, status shown as a coloured pill (not a tinted row).
  *
- * No new dependency is introduced: the flat look comes from the custom
- * painters below, on top of the stock Nimbus look-and-feel.
  */
 public final class AccountView {
     // Demo tokens.
@@ -46,27 +44,22 @@ public final class AccountView {
     }
 
     public static void installTheme() {
-        try {
-            UIManager.setLookAndFeel(new javax.swing.plaf.nimbus.NimbusLookAndFeel());
-        } catch (UnsupportedLookAndFeelException ignored) {
-            // Platform defaults still support the same forms and controls.
-        }
+        com.formdev.flatlaf.FlatLightLaf.setup();
+        UIManager.put("Component.arc", 10);
+        UIManager.put("Button.arc", 10);
+        UIManager.put("TextComponent.arc", 10);
+        UIManager.put("ScrollBar.width", 10);
+        UIManager.put("ScrollBar.thumbArc", 10);
+        UIManager.put("Component.focusColor", BLUE);
+        UIManager.put("Component.focusedBorderColor", BLUE);
         UIManager.put("defaultFont", new javax.swing.plaf.FontUIResource(FONT, Font.PLAIN, 14));
-        UIManager.put("control", Color.WHITE);
-        UIManager.put("text", INK);
-        UIManager.put("nimbusBase", BLUE);
-        UIManager.put("nimbusBlueGrey", LINE);
-        UIManager.put("nimbusLightBackground", Color.WHITE);
-        UIManager.put("nimbusFocus", BLUE);
-        UIManager.put("nimbusSelectionBackground", PRIMARY_SOFT);
-        UIManager.put("nimbusSelectedText", INK);
         UIManager.put("Table.background", Color.WHITE);
         UIManager.put("Table.gridColor", LINE);
         UIManager.put("TableHeader.background", SOFT);
         UIManager.put("TextField.background", Color.WHITE);
         UIManager.put("ComboBox.background", Color.WHITE);
         UIManager.put("ProgressBar.foreground", BLUE);
-        UIManager.put("ProgressBarUI", "javax.swing.plaf.basic.BasicProgressBarUI");
+        UIManager.put("ProgressBar.arc", 8);
         for (String key : new String[]{"Label", "TextField", "PasswordField", "ComboBox",
                 "TabbedPane", "Table", "TableHeader", "Button", "CheckBox"})
             UIManager.put(key + ".font", new javax.swing.plaf.FontUIResource(FONT, Font.PLAIN, 14));
@@ -345,7 +338,6 @@ public final class AccountView {
         table.setSelectionForeground(INK);
         table.setFillsViewportHeight(true);
         var header = table.getTableHeader();
-        // Nimbus paints its own gradient header; Basic header honours the demo colours.
         header.setUI(new javax.swing.plaf.basic.BasicTableHeaderUI());
         header.setBackground(SOFT);
         header.setForeground(INK2);
