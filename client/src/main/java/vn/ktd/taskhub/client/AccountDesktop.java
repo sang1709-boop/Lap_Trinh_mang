@@ -86,13 +86,13 @@ public final class AccountDesktop {
         card.setLayout(new GridBagLayout());
         card.setBorder(BorderFactory.createEmptyBorder(32,36,32,36));
         links.setOpaque(false);
-        tabs.setBackground(new Color(0xEEF1F7));
+        tabs.setBackground(Theme.SUBTLE);
         var row=new GridBagConstraints();
         row.gridx=0;row.weightx=1;row.fill=GridBagConstraints.HORIZONTAL;
         row.insets=new Insets(0,0,10,0);
         result.setEditable(false);result.setLineWrap(true);result.setWrapStyleWord(true);
         result.setColumns(28);result.setFont(hint.getFont());result.setForeground(AccountView.INK);
-        result.setBorder(null);result.setOpaque(false);result.setVisible(false);
+        result.setBorder(BorderFactory.createEmptyBorder(8,12,8,12));result.setOpaque(true);result.setVisible(false);
         AccountView.onChange(result,()->result.setVisible(result.getDocument().getLength()>0));
         for(var part:new JComponent[]{tabs,menu,title,hint,fields,submit,links,result})card.add(part,row);
         AccountView.button(submit,AccountView.BLUE,Color.WHITE);
@@ -112,7 +112,7 @@ public final class AccountDesktop {
     private void link(JPanel panel,Form target,String caption){
         var button=new JButton(caption);
         boolean active=menu.getSelectedItem()==target;
-        AccountView.button(button,active?Color.WHITE:new Color(0xEEF1F7),active?AccountView.INK:AccountView.MUTED);
+        AccountView.button(button,active?Color.WHITE:Theme.SUBTLE,active?AccountView.INK:AccountView.MUTED);
         button.putClientProperty("flat.noOutline",Boolean.TRUE);
         button.setFont(AccountView.font(15,active?Font.BOLD:Font.PLAIN));
         button.addActionListener(e->{if(menu.isEnabled())menu.setSelectedItem(target);});
@@ -219,15 +219,21 @@ public final class AccountDesktop {
             }catch(IOException ex){disconnect();render(false,"Mất kết nối. Vui lòng đăng nhập lại.");}
         });
     }
-    private void render(boolean logged,String message){render(logged,message,true);}
-    private void render(boolean logged,String message,boolean resetForm){SwingUtilities.invokeLater(()->{
+    private void render(boolean logged,String message){render(logged,message,true,true);}
+    private void render(boolean logged,String message,boolean resetForm){render(logged,message,resetForm,!resetForm);}
+    private void render(boolean logged,String message,boolean resetForm,boolean error){SwingUtilities.invokeLater(()->{
         if(!logged && workspace!=null){
             workspace=null;signIn.add(accountForm,BorderLayout.CENTER);frame.setContentPane(signIn);
             frame.setTitle("KTD Task Hub – Đăng nhập");frame.getRootPane().setDefaultButton(submit);
         }
         if(menu.getItemAt(0)!=(logged?PRIVATE:PUBLIC)[0])menu.setModel(new DefaultComboBoxModel<>(logged?PRIVATE:PUBLIC));
-        if(resetForm)form();result.setText(message);submit.setEnabled(true);menu.setEnabled(true);
+        if(resetForm)form();feedback(message,error);submit.setEnabled(true);menu.setEnabled(true);
     });}
+    private void feedback(String message, boolean error){
+        result.setForeground(error?Theme.BAD:Theme.INK);
+        result.setBackground(error?Theme.BAD_BG:Theme.PRIMARY_SOFT);
+        result.setText(message);
+    }
     private void send(){
         var f=(Form)menu.getSelectedItem();var data=new JsonObject();
         inputs.forEach((k,v)->data.addProperty(k,v.getText()));
@@ -235,25 +241,25 @@ public final class AccountDesktop {
         if(f.action.equals("VERIFY_OTP")){
             if(f==PUBLIC[2] && registrationChallenge!=null)data.addProperty("challengeId",registrationChallenge);
             if(!data.get("challengeId").getAsString().matches("[0-9]+")){
-                result.setText("Nhập số ở dòng Mã yêu cầu do quản trị viên cung cấp.");return;
+                feedback("Nhập số ở dòng Mã yêu cầu do quản trị viên cung cấp.",true);return;
             }
             if(!inputs.get("code").getText().matches("[0-9]{6}")){
-                result.setText("OTP phải gồm đúng 6 chữ số.");return;
+                feedback("OTP phải gồm đúng 6 chữ số.",true);return;
             }
             data.addProperty("purpose",f==PUBLIC[2]?"register":f==PUBLIC[5]?"reset_password":"change_email");
         }
         if(f.action.equals("REGISTER")){
-            if(!agreement.isSelected()){result.setText("Hãy đọc và xác nhận điều khoản trước khi đăng ký.");return;}
+            if(!agreement.isSelected()){feedback("Hãy đọc và xác nhận điều khoản trước khi đăng ký.",true);return;}
             String id=data.get("studentId").getAsString(), pw=data.get("password").getAsString();
             if(!vn.ktd.taskhub.shared.dto.AccountRules.student(id)
                     || !vn.ktd.taskhub.shared.dto.AccountRules.email(data.get("email").getAsString())
                     || data.get("fullName").getAsString().isBlank()){
-                result.setText("Kiểm tra họ tên, địa chỉ email và MSSV (6–12 chữ hoặc số).");return;
+                feedback("Kiểm tra họ tên, địa chỉ email và MSSV (6–12 chữ hoặc số).",true);return;
             }
             try { vn.ktd.taskhub.shared.dto.AccountRules.birthDate(data.get("birthDate").getAsString()); }
-            catch(IllegalArgumentException invalid){result.setText("Nhập ngày sinh dd/MM/yyyy, đủ 16 tuổi.");return;}
+            catch(IllegalArgumentException invalid){feedback("Nhập ngày sinh dd/MM/yyyy, đủ 16 tuổi.",true);return;}
             if(!vn.ktd.taskhub.shared.dto.AccountRules.password(pw,id) || !pw.equals(data.get("confirmation").getAsString())){
-                result.setText("Mật khẩu cần 8–32 ký tự, có chữ hoa, thường, số và ký tự đặc biệt. Không dùng khoảng trắng hoặc MSSV. Hai lần nhập phải giống nhau.");return;
+                feedback("Mật khẩu cần 8–32 ký tự, có chữ hoa, thường, số và ký tự đặc biệt. Không dùng khoảng trắng hoặc MSSV. Hai lần nhập phải giống nhau.",true);return;
             }
         }
         Path destination=null;
@@ -261,7 +267,7 @@ public final class AccountDesktop {
             var picker=new JFileChooser();picker.setSelectedFile(new File("nhat-ky.csv"));
             if(picker.showSaveDialog(frame)!=JFileChooser.APPROVE_OPTION)return;
             destination=picker.getSelectedFile().toPath();
-            if(Files.exists(destination)){result.setText("Hãy chọn tên tệp mới.");return;}
+            if(Files.exists(destination)){feedback("Hãy chọn tên tệp mới.",true);return;}
         }
         final Path csvPath=destination;
         menu.setEnabled(false);submit.setEnabled(false);
@@ -284,7 +290,7 @@ public final class AccountDesktop {
                             registrationRequest=!verified && payload.has("requestId")?payload.get("requestId").getAsString():null;
                             menu.setEnabled(true);submit.setEnabled(true);
                             menu.setSelectedItem(verified?PUBLIC[0]:PUBLIC[2]);
-                            result.setText(verified?"Đã xác minh đăng ký. Bạn có thể đăng nhập.":"Liên hệ quản trị viên để lấy OTP. Mã có hiệu lực 5 phút.");
+                            feedback(verified?"Đã xác minh đăng ký. Bạn có thể đăng nhập.":"Liên hệ quản trị viên để lấy OTP. Mã có hiệu lực 5 phút.",false);
                             inputs.get(verified?"studentId":"code").requestFocusInWindow();
                         });
                         return;

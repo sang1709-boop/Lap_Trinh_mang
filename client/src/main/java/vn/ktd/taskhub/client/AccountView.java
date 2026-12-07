@@ -121,21 +121,9 @@ public final class AccountView {
     public static void input(JTextField field) {
         field.setFont(font(15, Font.PLAIN));
         field.setForeground(INK);
-        field.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(LINE_STRONG, 1, true),
-                new EmptyBorder(11, 12, 11, 12)));
-        field.addFocusListener(new FocusAdapter() {
-            @Override public void focusGained(FocusEvent e) {
-                field.setBorder(BorderFactory.createCompoundBorder(
-                        BorderFactory.createLineBorder(BLUE, 1, true),
-                        new EmptyBorder(11, 12, 11, 12)));
-            }
-            @Override public void focusLost(FocusEvent e) {
-                field.setBorder(BorderFactory.createCompoundBorder(
-                        BorderFactory.createLineBorder(LINE_STRONG, 1, true),
-                        new EmptyBorder(11, 12, 11, 12)));
-            }
-        });
+        field.putClientProperty("FlatLaf.style","arc: 10; margin: 0,12,0,12");
+        Dimension natural=field.getPreferredSize();
+        field.setPreferredSize(new Dimension(natural.width,Math.max(44,natural.height)));
     }
 
     public static void styleComboBox(JComboBox<?> box) {
