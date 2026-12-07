@@ -22,7 +22,17 @@ final class WorkspaceView extends JPanel {
         public String toString(){return name;}
     }
     private final JPanel header=new JPanel(new BorderLayout());
-    private final JPanel main=new JPanel(new BorderLayout(0,18));
+    private static final class WorkspaceBody extends JPanel implements Scrollable {
+        WorkspaceBody(){super(new BorderLayout(0,18));}
+        public Dimension getPreferredScrollableViewportSize(){return getPreferredSize();}
+        public int getScrollableUnitIncrement(Rectangle view,int axis,int direction){return Theme.SPACE_16;}
+        public int getScrollableBlockIncrement(Rectangle view,int axis,int direction){
+            return Math.max(16,(axis==SwingConstants.VERTICAL?view.height:view.width)-16);
+        }
+        public boolean getScrollableTracksViewportWidth(){return getParent().getWidth()>=getMinimumSize().width;}
+        public boolean getScrollableTracksViewportHeight(){return getParent().getHeight()>=getMinimumSize().height;}
+    }
+    private final JPanel main=new WorkspaceBody();
     private final JPanel content=new JPanel(new BorderLayout(0,14));
     private final JPanel nav=new JPanel(new GridLayout(0,1,0,Theme.SPACE_4));
     private final JComboBox<Group> groups=new JComboBox<>();
@@ -140,9 +150,14 @@ final class WorkspaceView extends JPanel {
         statusBar.add(alertPills);
         var workspace=new JPanel(new BorderLayout());
         workspace.add(header,BorderLayout.NORTH);add(workspace);
-        var center=new JPanel(null){
-            @Override public void doLayout(){int w=Math.min(getWidth(),1280);main.setBounds((getWidth()-w)/2,0,w,getHeight());}
-        };center.setBackground(AccountView.CANVAS);center.add(main);workspace.add(center);
+        var center=scroll(main);
+        workspace.add(center);
+        center.getViewport().addComponentListener(new java.awt.event.ComponentAdapter(){
+            @Override public void componentResized(java.awt.event.ComponentEvent e){
+                int pad=center.getViewport().getWidth()<760?Theme.SPACE_12:Theme.SPACE_24;
+                main.setBorder(BorderFactory.createEmptyBorder(pad,pad,pad,pad));
+            }
+        });
         open(Page.HOME);
     }
     private void updateAvatar(){
@@ -489,6 +504,13 @@ final class WorkspaceView extends JPanel {
             board.revalidate();board.repaint();
         };
         var chips=new JPanel(new GridLayout(0,main.getWidth()>=1100?2:1,8,3));chips.setOpaque(false);
+        chips.addComponentListener(new java.awt.event.ComponentAdapter(){
+            @Override public void componentResized(java.awt.event.ComponentEvent e){
+                var layout=(GridLayout)chips.getLayout();
+                int columns=chips.getWidth()>=1080?2:1;
+                if(layout.getColumns()!=columns){layout.setColumns(columns);chips.revalidate();}
+            }
+        });
         var resets=new java.util.ArrayList<Runnable>();
         for(int i=0;i<keys.length;i++){
             final int axis=i;var line=new JPanel(new FlowLayout(FlowLayout.LEADING,3,2));line.setOpaque(false);line.add(new JLabel(captions[i]));

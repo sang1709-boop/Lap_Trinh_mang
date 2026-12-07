@@ -65,7 +65,7 @@ public final class ProgressPanel extends TeamPanel {
         personal.add(progressTitle,BorderLayout.NORTH);
         byCount.setStringPainted(false);byCount.setPreferredSize(new Dimension(byCount.getPreferredSize().width,Theme.SPACE_8));
         personal.add(byCount);
-        var notes=new JPanel(new GridLayout(2,1,0,3));notes.setOpaque(false);
+        var notes=new JPanel(new GridLayout(0,1,0,3));notes.setOpaque(false);
         notes.add(summary);notes.add(byHours);notes.add(hoursLabel);personal.add(notes,BorderLayout.SOUTH);
         var statuses=stats(new String[]{"Chưa thực hiện","Đang thực hiện","Hoàn thành","Quá hạn"},statusValues);
         var controls=vn.ktd.taskhub.client.AccountView.rounded(Theme.SUBTLE,Theme.SUBTLE,10);
