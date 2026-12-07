@@ -188,6 +188,10 @@ public final class AccountDesktop {
                     case "BAD_REQUEST" -> "Kiểm tra các trường đã nhập, ngày yyyy-MM-dd và số giờ lớn hơn 0.";
                     case "INVALID_ASSIGNEE" -> "Người nhận phải là thành viên đang hoạt động trong nhóm.";
                     case "TASK_CHANGED" -> "Công việc đã thay đổi. Tải lại mức tải và mô phỏng lại.";
+                    case "STAGE_PARENT_CLOSED" -> "Công việc đã đóng, không thể thay đổi công đoạn.";
+                    case "STAGE_CHANGED" -> "Công đoạn đã thay đổi. Mở lại chi tiết công việc để cập nhật.";
+                    case "STAGE_TITLE_INVALID" -> "Tên công đoạn phải có từ 1 đến 100 ký tự.";
+                    case "STAGE_DEADLINE_INVALID" -> "Hạn công đoạn phải từ hiện tại đến hạn chót của công việc.";
                     case "HISTORY_INCOMPLETE" -> "Thiếu lịch sử công việc để chốt số liệu cho kỳ này.";
                     case "NOTIFICATION_NOT_FOUND" -> "Không tìm thấy thông báo trong hộp của bạn.";
                     case "GROUP_UNAVAILABLE" -> "Kiểm tra lại mã mời và trạng thái tham gia nhóm.";
@@ -199,6 +203,7 @@ public final class AccountDesktop {
                     case "PERMISSION_DENIED" -> "Bạn không có quyền thực hiện thao tác này.";
                     case "TASK_NOT_IN_PROGRESS" -> "Công việc phải ở trạng thái Đang thực hiện. Hãy bấm Bắt đầu trước.";
                     case "INVALID_STATUS_TRANSITION" -> "Không thể chuyển sang trạng thái này từ trạng thái hiện tại.";
+                    case "EVIDENCE_UNAVAILABLE" -> "Không đọc được tệp minh chứng từ máy chủ.";
                     case "EVIDENCE_NOT_APPROVED" -> "Minh chứng mới nhất chưa được trưởng nhóm duyệt Đạt.";
                     case "INVALID_EVIDENCE_FILES" -> "Tệp minh chứng không hợp lệ (1–5 tệp, pdf/docx/xlsx/pptx/png/jpg/jpeg/zip, tối đa 20MB).";
                     case "ONLY_LEAF_TASK_ACCEPTS_EVIDENCE" -> "Chỉ công việc không có công đoạn con mới nhận minh chứng.";

@@ -513,11 +513,26 @@ final class WorkspaceView extends JPanel {
             metrics.add(cell);
         }info.add(metrics);info.add(Box.createVerticalStrut(8));
         var sections=AccountView.tabs();
-        var stages=new TeamPanel.Grid(new String[]{"title","task_status","estimated_hours"},"Công đoạn","Trạng thái","Giờ dự kiến");
-        sections.addTab("Công đoạn",stages);
+        var stageArgs = groupArgs();
+        stageArgs.add("taskId", selectedTask.get("task_id"));
+        var stagePanel = new PersonalStagePanel(this::request, stageArgs, value(selectedTask,"deadline"),
+                value(selectedTask,"owner").equals(Long.toString(userId))
+                        && java.util.Set.of("not_started","in_progress").contains(value(selectedTask,"task_status")));
+        sections.addTab("Công đoạn",stagePanel);
         var evidence=new TeamPanel.Grid(new String[]{"version_no","file_name","submitted_at","review_status"},"Phiên bản","Tệp","Thời gian nộp","Trạng thái");
         var history=new TeamPanel.Grid(new String[]{"changed_at","full_name","new_status"},"Thời điểm","Người cập nhật","Trạng thái");
-        sections.addTab("Minh chứng",evidence);sections.addTab("Lịch sử",history);
+        var evidencePanel = new JPanel(new BorderLayout());
+        var evidenceActions = actions();
+        var fileArgs = groupArgs();
+        fileArgs.add("taskId", selectedTask.get("task_id"));
+        var viewer = new EvidenceViewer(this, this::request, fileArgs);
+        Runnable openFile = () -> viewer.select(evidence.selected(), true);
+        evidence.onOpen(openFile);
+        evidenceActions.add(button("Mở tệp", openFile));
+        evidenceActions.add(button("Tải xuống", () -> viewer.select(evidence.selected(), false)));
+        evidencePanel.add(evidence);
+        evidencePanel.add(evidenceActions, BorderLayout.SOUTH);
+        sections.addTab("Minh chứng",evidencePanel);sections.addTab("Lịch sử",history);
         var description=new JTextArea();description.setEditable(false);description.setLineWrap(true);description.setWrapStyleWord(true);
         var descBar=actions();
         var descPanel=new JPanel(new BorderLayout(6,6));descPanel.setOpaque(false);
@@ -590,7 +605,7 @@ final class WorkspaceView extends JPanel {
                 edit.setEnabled(editable);archive.setEnabled(editable);titleRow.add(edit);titleRow.add(archive);titleRow.revalidate();
                 var editDescription=button("Sửa mô tả",edit::doClick);editDescription.setEnabled(editable);descBar.add(editDescription);descBar.revalidate();
             }
-            stages.showRows(r.getAsJsonArray("stages"));
+            stagePanel.load(r.getAsJsonArray("stages"), r.getAsJsonArray("personalStages"));
             history.showRows(r.getAsJsonArray("history"));evidence.showRows(r.getAsJsonArray("evidence"));
             var evRows=r.getAsJsonArray("evidence");
             if(evRows.size()>0&&evRows.get(0).getAsJsonObject().has("submission_id")){
@@ -619,7 +634,8 @@ final class WorkspaceView extends JPanel {
             if(current().leader){
                 var suggestions=AccountView.column();
                 loads.add(heading("Gợi ý người phù hợp",16));loads.add(button("Tìm người nhận",()->{
-                    var t=stages.selected()!=null?stages.selected():selectedTask;
+                    var selectedStage = stagePanel.selected();
+                    var t = selectedStage == null ? selectedTask : selectedStage;
                     if(!value(t,"task_type").equals("simple")||!value(t,"task_status").equals("not_started")||value(t,"owner").equals("—")){
                         JOptionPane.showMessageDialog(this,"Chọn công đoạn đã có người nhận và chưa bắt đầu để mô phỏng chuyển việc.");return;}
                     var draft=week.deepCopy();draft.add("hours",t.get("estimated_hours"));draft.addProperty("deadline",value(t,"deadline").substring(0,10));

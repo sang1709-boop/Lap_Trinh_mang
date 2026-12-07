@@ -15,8 +15,9 @@ public final class TeamActions {
     private TeamActions() {}
     public static final Set<String> ACTIONS=Set.of("WORKLOAD_VIEW","WORKLOAD_SUGGEST","WORKLOAD_SIMULATE",
             "CAPACITY_SAVE","PROGRESS_MINE","PROGRESS_GROUP","REPORT_VIEW","REPORT_EXPORT","TASK_ASSIGN_CONFIRM",
+            "PERSONAL_STAGE_CREATE","PERSONAL_STAGE_STATUS",
             "NOTIFICATION_SUBSCRIBE","NOTIFICATION_LIST","NOTIFICATION_OPEN","NOTIFICATION_COUNT",
-            "GROUP_CREATE","GROUP_MEMBERS","GROUP_CHAT_LIST","GROUP_CHAT_SEND","TASK_DETAIL","TASK_LIST","TASK_EDIT","TASK_ARCHIVE","GROUP_DIRECTORY",
+            "GROUP_CREATE","GROUP_MEMBERS","GROUP_CHAT_LIST","GROUP_CHAT_SEND","EVIDENCE_DOWNLOAD","TASK_DETAIL","TASK_LIST","TASK_EDIT","TASK_ARCHIVE","GROUP_DIRECTORY",
             "GROUP_INVITE","GROUP_RESPOND","GROUP_REVOKE","GROUP_JOIN","GROUP_DECIDE","GROUP_CODE","GROUP_LEAVE","GROUP_ARCHIVE_HISTORY","SCHEDULE_VIEW","SCHEDULE_SLOT");
 
     public static JsonObject run(TeamRequest q,String action) throws SQLException {
@@ -24,6 +25,7 @@ public final class TeamActions {
         db.setAutoCommit(false);
         try {
             JsonObject result=switch(action) {
+                case "PERSONAL_STAGE_CREATE","PERSONAL_STAGE_STATUS" -> PersonalStages.change(q,action);
                 case "WORKLOAD_VIEW","WORKLOAD_SUGGEST","WORKLOAD_SIMULATE","CAPACITY_SAVE" -> Workload.execute(q,action);
                 case "TASK_ASSIGN_CONFIRM" -> AssignmentConfirmation.apply(q);
                 case "TASK_EDIT","TASK_ARCHIVE" -> vn.ktd.taskhub.server.feature.task.TaskChanges.apply(q,action);
@@ -34,7 +36,7 @@ public final class TeamActions {
                     yield report;
                 }
                 case "NOTIFICATION_SUBSCRIBE" -> new JsonObject();
-                case "GROUP_CREATE","GROUP_MEMBERS","GROUP_CHAT_LIST","GROUP_CHAT_SEND","TASK_DETAIL","TASK_LIST","SCHEDULE_VIEW","SCHEDULE_SLOT" -> GroupWorkspace.execute(q,action);
+                case "GROUP_CREATE","GROUP_MEMBERS","GROUP_CHAT_LIST","GROUP_CHAT_SEND","EVIDENCE_DOWNLOAD","TASK_DETAIL","TASK_LIST","SCHEDULE_VIEW","SCHEDULE_SLOT" -> GroupWorkspace.execute(q,action);
                 case "GROUP_DIRECTORY","GROUP_INVITE","GROUP_RESPOND","GROUP_REVOKE","GROUP_JOIN","GROUP_DECIDE","GROUP_CODE","GROUP_LEAVE","GROUP_ARCHIVE_HISTORY" -> GroupMembership.execute(q,action);
                 default -> Inbox.execute(q,action);
             };

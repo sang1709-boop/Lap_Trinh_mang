@@ -6,6 +6,45 @@ import vn.ktd.taskhub.server.feature.account.Sql;
 import vn.ktd.taskhub.server.feature.audit.AuditTrail;
 
 final class GroupWorkspace {
+    private static JsonObject downloadEvidence(TeamRequest q, long group, String role) throws SQLException {
+        var rows = Sql.rows(q.db(), """
+            SELECT f.storage_path, f.file_size_bytes
+            FROM evidence_files f JOIN evidence_submissions s USING(submission_id)
+            JOIN tasks t ON t.task_id=s.task_id
+            LEFT JOIN task_assignments a ON a.current_task_key=t.task_id
+            WHERE t.group_id=? AND t.task_id=? AND t.deleted_at IS NULL AND s.submission_id=? AND f.slot_no=?
+              AND (?='leader' OR (a.assignee_user_id=? AND s.submitted_by=?))
+            """, group, q.id("taskId"), q.id("submissionId"), q.id("slot"), role, q.user(), q.user());
+        if (rows.isEmpty()) throw new IllegalArgumentException("FORBIDDEN");
+        var row = rows.get(0).getAsJsonObject();
+        long size = row.get("file_size_bytes").getAsLong();
+        int offset;
+        try { offset = Integer.parseInt(q.field("offset")); }
+        catch (NumberFormatException ex) { throw TeamRequest.invalid(); }
+        return evidenceChunk(java.nio.file.Path.of(row.get("storage_path").getAsString()), size, offset);
+    }
+
+    static JsonObject evidenceChunk(java.nio.file.Path storedPath, long size, int offset) {
+        if (offset < 0 || offset >= size) throw TeamRequest.invalid();
+        try {
+            var root = java.nio.file.Path.of("storage", "evidence").toRealPath();
+            var path = storedPath.toRealPath();
+            if (!path.startsWith(root)) throw new java.io.IOException();
+            try (var file = new java.io.RandomAccessFile(path.toFile(), "r")) {
+                if (file.length() != size) throw new java.io.IOException();
+                file.seek(offset);
+                byte[] bytes = new byte[(int)Math.min(size - offset, 384 * 1024)];
+                file.readFully(bytes);
+                var result = new JsonObject();
+                result.addProperty("content", java.util.Base64.getEncoder().encodeToString(bytes));
+                result.addProperty("size", size);
+                return result;
+            }
+        } catch (java.io.IOException ex) {
+            throw new IllegalArgumentException("EVIDENCE_UNAVAILABLE");
+        }
+    }
+
     static JsonObject execute(TeamRequest q,String action) throws SQLException {
         if(action.equals("GROUP_CREATE")){
             String name=q.field("name");
@@ -59,6 +98,7 @@ final class GroupWorkspace {
                 """,group,group,role,q.user(),group,role,q.user());
             return TeamRequest.result("tasks",rows);
         }
+        if(action.equals("EVIDENCE_DOWNLOAD")) return downloadEvidence(q, group, role);
         if(action.equals("TASK_DETAIL")){
             long id=q.id("taskId");
             var task=Sql.rows(q.db(),"""
@@ -67,8 +107,9 @@ final class GroupWorkspace {
                 """,id,group,role,q.user());
             if(task.isEmpty())throw new IllegalArgumentException("FORBIDDEN");
             var result=task.get(0).getAsJsonObject();
+            result.add("personalStages", PersonalStages.list(q, id, role.equals("leader")));
             result.add("history",Sql.rows(q.db(),"SELECT h.changed_at,u.full_name,h.new_status FROM task_status_history h JOIN users u ON u.user_id=h.changed_by WHERE h.task_id=? ORDER BY h.history_id DESC LIMIT 50",id));
-            result.add("evidence",Sql.rows(q.db(),"SELECT s.submission_id,s.submitted_by,s.version_no,s.review_status,s.submitted_at,f.file_name FROM evidence_submissions s LEFT JOIN evidence_files f USING(submission_id) WHERE s.task_id=? AND (?='leader' OR s.submitted_by=?) ORDER BY s.submission_id DESC,f.slot_no LIMIT 100",id,role,q.user()));
+            result.add("evidence",Sql.rows(q.db(),"SELECT s.submission_id,s.submitted_by,s.version_no,s.review_status,s.submitted_at,f.slot_no,f.file_name FROM evidence_submissions s LEFT JOIN evidence_files f USING(submission_id) WHERE s.task_id=? AND (?='leader' OR s.submitted_by=?) ORDER BY s.submission_id DESC,f.slot_no LIMIT 100",id,role,q.user()));
             result.add("stages",Sql.rows(q.db(),"""
                 SELECT c.task_id,c.title,c.task_status,c.task_type,c.estimated_hours,c.deadline,a.assignee_user_id AS owner
                 FROM tasks c LEFT JOIN task_assignments a ON a.current_task_key=c.task_id
