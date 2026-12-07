@@ -145,7 +145,7 @@ public final class ProgressPanel extends TeamPanel {
         if(action.equals("REPORT_VIEW"))return;
         String[] keys={"notStarted","inProgress","completed","lateOpen"};
         for(int i=0;i<keys.length;i++)statusValues[i].setText(val(s,keys[i]));
-        alerts.setText("<html><b><font color='#13693A'>An toàn "+a.get("safe")+"</font></b> &nbsp; <b><font color='#7A4B00'>Sắp hạn "+a.get("warning")+"</font></b> &nbsp; <b><font color='#A3231B'>Quá hạn "+a.get("danger")+"</font></b> &nbsp; Chờ chấm / đạt "+a.get("pendingOrApproved")+" &nbsp; Việc cha chờ đóng quá hạn "+a.get("overdueParents")+"</html>");
+        alerts.setText("<html><b><font color='" + Theme.htmlColor(Theme.OK) + "'>An toàn "+a.get("safe")+"</font></b> &nbsp; <b><font color='" + Theme.htmlColor(Theme.WARN) + "'>Sắp hạn "+a.get("warning")+"</font></b> &nbsp; <b><font color='" + Theme.htmlColor(Theme.BAD) + "'>Quá hạn "+a.get("danger")+"</font></b> &nbsp; Chờ chấm / đạt "+a.get("pendingOrApproved")+" &nbsp; Việc cha chờ đóng quá hạn "+a.get("overdueParents")+"</html>");
         scope.setText(action.equals("PROGRESS_GROUP")?"Tiến độ của nhóm":"Tiến độ của tôi");
         percent.setText(s.get("countPct").isJsonNull()?"—":val(s,"countPct")+"%");
         summary.setText("Hoàn thành "+s.get("completed")+"/"+s.get("total")+" việc");

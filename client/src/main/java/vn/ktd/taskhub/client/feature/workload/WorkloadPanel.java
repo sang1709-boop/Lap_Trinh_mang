@@ -1,4 +1,5 @@
 package vn.ktd.taskhub.client.feature.workload;
+import vn.ktd.taskhub.client.Theme;
 
 import com.google.gson.*;
 import java.awt.*;
@@ -27,7 +28,7 @@ public final class WorkloadPanel extends TeamPanel {
         vn.ktd.taskhub.client.AccountView.buttonPrimary(confirm);
         for(var f:new JTextField[]{date,capacity,title,hours,due,receiver})vn.ktd.taskhub.client.AccountView.input(f);
         vn.ktd.taskhub.client.AccountView.styleComboBox(period);
-        preview.setForeground(new Color(0x3F4A5E));
+        preview.setForeground(Theme.INK2);
         preview.setFont(preview.getFont().deriveFont(Font.PLAIN,14f));
         setBorder(null);
         var settings=AccountView.card();
