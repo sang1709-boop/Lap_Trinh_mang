@@ -20,11 +20,24 @@ public final class Theme {
     public static final Color BAD = new Color(0xA3231B), BAD_BG = new Color(0xFDE5E3);
     public static final Color SURFACE = Color.WHITE;
 
-    private static final String FONT = new Font("Be Vietnam Pro", Font.PLAIN, 14)
-            .getFamily().equals("Dialog") ? "Segoe UI" : "Be Vietnam Pro";
+    private static final Font REGULAR = loadFont("Regular", Font.PLAIN);
+    private static final Font BOLD = loadFont("Bold", Font.BOLD);
+
+    private static Font loadFont(String face, int style) {
+        try (var in = Theme.class.getResourceAsStream("/fonts/BeVietnamPro-" + face + ".ttf")) {
+            if (in != null) {
+                Font font = Font.createFont(Font.TRUETYPE_FONT, in);
+                GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
+                return font;
+            }
+        } catch (java.io.IOException | FontFormatException ignored) {
+            // Keep the desktop usable if local resources are damaged.
+        }
+        return new Font("Segoe UI", style, 14);
+    }
 
     public static Font font(int size, int style) {
-        return new Font(FONT, style, size);
+        return ((style & Font.BOLD) == 0 ? REGULAR : BOLD).deriveFont(style, (float) size);
     }
 
     public static JLabel label(String text, int size, int style, Color color) {
