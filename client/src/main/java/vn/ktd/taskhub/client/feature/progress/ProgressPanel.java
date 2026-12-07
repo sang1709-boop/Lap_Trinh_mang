@@ -1,4 +1,5 @@
 package vn.ktd.taskhub.client.feature.progress;
+import vn.ktd.taskhub.client.Theme;
 
 import com.google.gson.*;
 import java.awt.*;
@@ -12,6 +13,7 @@ import vn.ktd.taskhub.client.feature.TeamPanel;
 public final class ProgressPanel extends TeamPanel {
     private final JLabel alerts=new JLabel(), summary=new JLabel(), cutoff=new JLabel();
     private final JLabel percent=new JLabel("—"), scope=new JLabel("Tiến độ của tôi");
+    private final JLabel hoursLabel=new JLabel();
     private final JProgressBar byCount=new JProgressBar(0,100),byHours=new JProgressBar(0,100);
     private final Grid people=new Grid(new String[]{"name","membership","total","notStarted","inProgress","completed","cancelled","lateOpen","lateCompleted","countPct","hoursPct"},
             "Thành viên","Tư cách","Tổng","Chưa làm","Đang làm","Xong","Hủy","Đang trễ","Xong muộn","% việc","% giờ");
@@ -28,20 +30,20 @@ public final class ProgressPanel extends TeamPanel {
     private final JPanel memberFilters=line("Thành viên");
     private final Grid exports=new Grid(new String[]{"occurred_at","target_id","result"},"Thời điểm","Định dạng","Kết quả");
     private boolean memberFiltersReady;
-    private static final Color[] TINT={Color.WHITE,new Color(0xE8EDFD),new Color(0xE3F5EA),new Color(0xFDE5E3)};
+    private static final Color[] TINT={Color.WHITE,Theme.PRIMARY_SOFT,Theme.OK_BG,Theme.BAD_BG};
     private static JPanel section(String title){
-        JPanel p=vn.ktd.taskhub.client.AccountView.rounded(Color.WHITE,new Color(0xE3E8F0),16);
+        JPanel p=vn.ktd.taskhub.client.AccountView.rounded(Color.WHITE,Theme.LINE,16);
         p.setLayout(new BorderLayout(12,12));p.setBorder(BorderFactory.createEmptyBorder(20,24,20,24));
         var label=new JLabel(title);label.setFont(label.getFont().deriveFont(Font.BOLD,20f));p.add(label,BorderLayout.NORTH);return p;
     }
     private static JPanel stats(String[] captions,JLabel[] numbers){
         var row=new JPanel(new GridLayout(1,captions.length,8,0));row.setOpaque(false);
         for(int i=0;i<captions.length;i++){
-            var tile=vn.ktd.taskhub.client.AccountView.rounded(TINT[i],new Color(0xE3E8F0),12);
+            var tile=vn.ktd.taskhub.client.AccountView.rounded(TINT[i],Theme.LINE,12);
             tile.setLayout(new BorderLayout(0,6));
             tile.setBorder(BorderFactory.createEmptyBorder(14,14,14,14));
             var caption=new JLabel(captions[i]);
-            Color tone=switch(i){case 1->new Color(0x1B2F94);case 2->new Color(0x13693A);case 3->new Color(0xA3231B);default->new Color(0x3F4A5E);};
+            Color tone=switch(i){case 1->Theme.PRIMARY_DARK;case 2->Theme.OK;case 3->Theme.BAD;default->Theme.INK2;};
             caption.setForeground(tone);tile.add(caption,BorderLayout.NORTH);
             numbers[i]=new JLabel("—");numbers[i].setForeground(tone);
             numbers[i].setFont(numbers[i].getFont().deriveFont(Font.BOLD,28f));tile.add(numbers[i]);row.add(tile);
@@ -51,9 +53,9 @@ public final class ProgressPanel extends TeamPanel {
     public ProgressPanel(Caller caller,long group,boolean leader) {
         super(caller,group,leader);setBorder(null);setOpaque(false);
         var overview=section("Tiến độ");
-        byCount.setStringPainted(true);byHours.setStringPainted(true);
-        for(var p:new JProgressBar[]{byCount,byHours})vn.ktd.taskhub.client.AccountView.styleProgressBar(p,new Color(0x2748D8));
-        var personal=vn.ktd.taskhub.client.AccountView.rounded(Color.WHITE,new Color(0xE3E8F0),12);
+        byCount.setStringPainted(true);byHours.setStringPainted(false);
+        for(var p:new JProgressBar[]{byCount,byHours})vn.ktd.taskhub.client.AccountView.styleProgressBar(p,Theme.BLUE);
+        var personal=vn.ktd.taskhub.client.AccountView.rounded(Color.WHITE,Theme.LINE,12);
         personal.setLayout(new BorderLayout(12,8));
         personal.setBorder(BorderFactory.createEmptyBorder(16,20,16,20));
         scope.setFont(scope.getFont().deriveFont(Font.BOLD,15f));
@@ -61,22 +63,22 @@ public final class ProgressPanel extends TeamPanel {
         var progressTitle=new JPanel(new BorderLayout(14,0));progressTitle.setOpaque(false);
         progressTitle.add(scope);progressTitle.add(percent,BorderLayout.EAST);
         personal.add(progressTitle,BorderLayout.NORTH);
-        byCount.setStringPainted(false);byCount.setPreferredSize(new Dimension(184,10));
+        byCount.setStringPainted(false);byCount.setPreferredSize(new Dimension(byCount.getPreferredSize().width,Theme.SPACE_8));
         personal.add(byCount);
         var notes=new JPanel(new GridLayout(2,1,0,3));notes.setOpaque(false);
-        notes.add(summary);notes.add(byHours);personal.add(notes,BorderLayout.SOUTH);
+        notes.add(summary);notes.add(byHours);notes.add(hoursLabel);personal.add(notes,BorderLayout.SOUTH);
         var statuses=stats(new String[]{"Chưa thực hiện","Đang thực hiện","Hoàn thành","Quá hạn"},statusValues);
-        var controls=vn.ktd.taskhub.client.AccountView.rounded(new Color(0xEEF1F7),new Color(0xEEF1F7),10);
+        var controls=vn.ktd.taskhub.client.AccountView.rounded(Theme.SUBTLE,Theme.SUBTLE,10);
         var mine=button("Cá nhân",()->load("PROGRESS_MINE"));
         var team=button("Nhân sự trong nhóm",()->load("PROGRESS_GROUP"));
         mine.setEnabled(group!=0);controls.add(mine);
         if(leader)controls.add(team);
         Runnable updateScope=()->{
             boolean personalView=scope.getText().equals("Tiến độ của tôi");
-            mine.setBackground(personalView?Color.WHITE:new Color(0xEEF1F7));
-            team.setBackground(personalView?new Color(0xEEF1F7):Color.WHITE);
-            mine.setForeground(personalView?new Color(0x2748D8):new Color(0x3F4A5E));
-            team.setForeground(personalView?new Color(0x3F4A5E):new Color(0x2748D8));
+            mine.setBackground(personalView?Color.WHITE:Theme.SUBTLE);
+            team.setBackground(personalView?Theme.SUBTLE:Color.WHITE);
+            mine.setForeground(personalView?Theme.BLUE:Theme.INK2);
+            team.setForeground(personalView?Theme.INK2:Theme.BLUE);
         };
         scope.addPropertyChangeListener("text",e->updateScope.run());
         updateScope.run();
@@ -105,8 +107,8 @@ public final class ProgressPanel extends TeamPanel {
                 var rows=r.getAsJsonArray("tasks");
                 for(String key:new String[]{"high","medium","low"}){
                     int n=0;for(var e:rows)if(e.getAsJsonObject().get("priority").getAsString().equals(key))n++;
-                    var p=new JProgressBar(0,Math.max(1,rows.size()));p.setUI(new javax.swing.plaf.basic.BasicProgressBarUI());
-                    p.setForeground(switch(key){case "high"->new Color(0xA3231B);case "medium"->new Color(0xB7791F);default->new Color(0x8A94A8);});p.setValue(n);
+                    var p=new JProgressBar(0,Math.max(1,rows.size()));
+                    Theme.styleProgressBar(p,switch(key){case "high"->Theme.BAD;case "medium"->Theme.WARN;default->Theme.LINE_STRONG;});p.setValue(n);
                     var row=new JPanel(new BorderLayout(10,0));row.setOpaque(false);
                     row.add(new JLabel(key.equals("high")?"Cao":key.equals("medium")?"Trung bình":"Thấp"),BorderLayout.WEST);
                     row.add(p);row.add(new JLabel(n+" task"),BorderLayout.EAST);bars.add(row);
@@ -150,12 +152,14 @@ public final class ProgressPanel extends TeamPanel {
         for(var key:new String[]{"countPct","hoursPct"}){
             var bar=key.equals("countPct")?byCount:byHours;var v=s.get(key);
             bar.setValue(v.isJsonNull()?0:(int)Math.round(v.getAsDouble()));
+            bar.setForeground(v.isJsonNull()?Theme.LINE_STRONG:bar.getValue()>=75?Theme.OK:bar.getValue()>=40?Theme.WARN:Theme.BAD);
             bar.setString(v.isJsonNull()?"Chưa có việc":val(s,key)+(bar==byCount?"% số việc":"% số giờ"));
         }
+        hoursLabel.setText(byHours.getString());
         String asOf=val(r,"asOf");
         try{asOf=java.time.LocalDateTime.parse(asOf).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy"));}
         catch(java.time.format.DateTimeParseException ignored){}
-        cutoff.setForeground(new Color(0x5B6678));cutoff.setText("Cập nhật lúc "+asOf+" (UTC+7)");
+        cutoff.setForeground(Theme.MUTED);cutoff.setText("Cập nhật lúc "+asOf+" (UTC+7)");
         var members=r.getAsJsonArray("members");
         for(var e:members){var m=e.getAsJsonObject();m.addProperty("membership",m.get("leftGroup").getAsBoolean()?"Đã rời nhóm":"Trong nhóm");}
         people.showRows(members);tasks=r.getAsJsonArray("tasks");
@@ -181,7 +185,7 @@ public final class ProgressPanel extends TeamPanel {
     }
     private static final class Charts extends JPanel {
         private final String[] labels={"Chưa thực hiện","Đang thực hiện","Hoàn thành","Đã hủy"};
-        private final Color[] colors={new Color(0xC2C9D8),new Color(0x2748D8),new Color(0x13693A),new Color(0x8A94A8)};
+        private final Color[] colors={Theme.LINE_STRONG,Theme.BLUE,Theme.OK,Theme.LINE_STRONG};
         private int[] values=new int[4];
         private JsonArray members=new JsonArray();
         void set(JsonObject s,JsonArray rows){members=rows;values=new int[]{s.get("notStarted").getAsInt(),s.get("inProgress").getAsInt(),s.get("completed").getAsInt(),s.get("cancelled").getAsInt()};repaint();}
@@ -189,20 +193,20 @@ public final class ProgressPanel extends TeamPanel {
             super.paintComponent(graphics);Graphics2D g=(Graphics2D)graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             int half=getWidth()/2,base=getHeight()-22;
-            g.setColor(new Color(0x141B2D));g.drawString("% hoàn thành theo thành viên",12,24);g.drawString("Trạng thái task lá",half+12,24);
+            g.setColor(Theme.INK);g.drawString("% hoàn thành theo thành viên",12,24);g.drawString("Trạng thái task lá",half+12,24);
             int count=members.size();
             for(int i=0;i<count;i++){
                 JsonObject m=members.get(i).getAsJsonObject();int width=Math.max(1,(half-30)/Math.max(1,count));
                 int pct=m.get("countPct").isJsonNull()?0:m.get("countPct").getAsInt(),h=pct*(base-55)/100,x=14+i*width;
-                g.setColor(new Color(0x2748D8));g.fillRoundRect(x,base-h,Math.max(2,width-6),h,4,4);
-                g.setColor(new Color(0x3F4A5E));if(width>25){g.drawString(pct+"%",x,base-h-4);String n=val(m,"name");g.drawString(n.substring(n.lastIndexOf(' ')+1),x,base+15);}
+                g.setColor(Theme.BLUE);g.fillRoundRect(x,base-h,Math.max(2,width-6),h,4,4);
+                g.setColor(Theme.INK2);if(width>25){g.drawString(pct+"%",x,base-h-4);String n=val(m,"name");g.drawString(n.substring(n.lastIndexOf(' ')+1),x,base+15);}
             }
             int total=java.util.Arrays.stream(values).sum(),size=Math.min(114,Math.max(28,half/3)),x=half+14,y=42;
-            g.setColor(new Color(0xE3E8F0));g.fillOval(x,y,size,size);int angle=90;
+            g.setColor(Theme.LINE);g.fillOval(x,y,size,size);int angle=90;
             for(int i=0;i<4;i++){int arc=total==0?0:(int)Math.round(360.0*values[i]/total);
                 g.setColor(colors[i]);g.fillArc(x,y,size,size,angle,-arc);angle-=arc;
-                g.fillRoundRect(x+size+14,y+4+i*24,10,10,3,3);g.setColor(new Color(0x3F4A5E));g.drawString(labels[i]+"   "+values[i],x+size+30,y+14+i*24);}
-            g.setColor(Color.WHITE);g.fillOval(x+size/5,y+size/5,size*3/5,size*3/5);g.setColor(new Color(0x3F4A5E));
+                g.fillRoundRect(x+size+14,y+4+i*24,10,10,3,3);g.setColor(Theme.INK2);g.drawString(labels[i]+"   "+values[i],x+size+30,y+14+i*24);}
+            g.setColor(Color.WHITE);g.fillOval(x+size/5,y+size/5,size*3/5,size*3/5);g.setColor(Theme.INK2);
             g.drawString(total==0?"—":Math.round(100f*values[2]/total)+"%",x+size/2-12,y+size/2+5);g.dispose();
         }
     }

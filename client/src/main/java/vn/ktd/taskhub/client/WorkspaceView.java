@@ -27,7 +27,7 @@ final class WorkspaceView extends JPanel {
     private final JPanel nav=new JPanel(new GridLayout(0,1,0,Theme.SPACE_4));
     private final JComboBox<Group> groups=new JComboBox<>();
     private final JButton bell=new JButton();
-    private final JLabel unreadBadge=AccountView.label("",12,Font.BOLD,new Color(0xA3231B));
+    private final JLabel unreadBadge=AccountView.label("",12,Font.BOLD,Theme.BAD);
     private final JButton profileButton;
     private final TeamPanel.Caller api;
     private final Consumer<Integer> account;
@@ -362,7 +362,7 @@ final class WorkspaceView extends JPanel {
                 var row=entry.getAsJsonObject();Group g=group(row);groups.addItem(g);
                 if(old!=null&&old.id==g.id)groups.setSelectedItem(g);
                 var item=card();item.add(heading(g.name,17),BorderLayout.NORTH);
-                var info=AccountView.column();info.add(AccountView.label("Đang hoạt động",13,Font.BOLD,new Color(0x13693A)));
+                var info=AccountView.column();info.add(AccountView.label("Đang hoạt động",13,Font.BOLD,Theme.OK));
                 info.add(Box.createVerticalStrut(10));info.add(new JLabel((g.leader?"Trưởng nhóm":"Thành viên")+"    "+value(row,"member_count")+" thành viên"));
                 info.add(new JLabel(value(row,"task_count")+" công việc"));item.add(info);
                 var enter=primary("Mở nhóm",()->{updatingGroups=true;groups.setSelectedItem(g);updatingGroups=false;open(Page.GROUP);});
@@ -474,7 +474,16 @@ final class WorkspaceView extends JPanel {
             for(int i=1;i<codes[0].length;i++){
                 var lane=card();lane.add(heading(labels[0][i],15),BorderLayout.NORTH);var items=AccountView.column();
                 for(var entry:visible){var t=entry.getAsJsonObject();if(codes[0][i].equals(value(t,"task_status"))){
-                    items.add(button(value(t,"title"),()->{selectedTask=t;open(Page.TASK);}));items.add(Box.createVerticalStrut(6));}}
+                    var task=button(value(t,"title"),()->{selectedTask=t;open(Page.TASK);});
+                    Color accent=switch(value(t,"priority")){case "high"->Theme.BAD;case "medium"->Theme.WARN;default->Theme.OK;};
+                    var tile=Theme.rounded(Theme.SURFACE,Theme.LINE,12);
+                    tile.setLayout(new BorderLayout(Theme.SPACE_8,0));
+                    tile.setBorder(BorderFactory.createEmptyBorder(4,6,4,6));
+                    var stripe=Theme.rounded(accent,accent,4);
+                    stripe.setPreferredSize(new Dimension(4,1));tile.add(stripe,BorderLayout.WEST);
+                    task.setHorizontalAlignment(SwingConstants.LEADING);
+                    task.putClientProperty("flat.noOutline",true);tile.add(task);
+                    tile.setMaximumSize(new Dimension(Integer.MAX_VALUE,tile.getPreferredSize().height));items.add(tile);items.add(Box.createVerticalStrut(6));}}
                 lane.add(items);board.add(lane);
             }
             board.revalidate();board.repaint();
@@ -612,7 +621,7 @@ final class WorkspaceView extends JPanel {
                     if(JOptionPane.showConfirmDialog(this,"Xóa công việc này và các công đoạn chưa bắt đầu?","Xóa công việc",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
                     var arg=d.deepCopy();arg.add("version",r.get("version"));request("TASK_ARCHIVE",arg,ok->open(Page.TASKS));
                 });
-                archive.setForeground(new Color(0xA3231B));boolean editable=value(selectedTask,"task_status").equals("not_started");
+                archive.setForeground(Theme.BAD);boolean editable=value(selectedTask,"task_status").equals("not_started");
                 edit.setEnabled(editable);archive.setEnabled(editable);titleRow.add(edit);titleRow.add(archive);titleRow.revalidate();
                 var editDescription=button("Sửa mô tả",edit::doClick);editDescription.setEnabled(editable);descBar.add(editDescription);descBar.revalidate();
             }
@@ -638,8 +647,9 @@ final class WorkspaceView extends JPanel {
         var week=groupArgs();week.addProperty("date",java.time.LocalDate.now().toString());week.addProperty("period","week");
         request("WORKLOAD_VIEW",week,r->{for(var entry:r.getAsJsonArray("members")){
             var m=entry.getAsJsonObject();loads.add(heading(value(m,"name"),15));var load=new JProgressBar(0,100);
-            if(m.has("loadPct")&&!m.get("loadPct").isJsonNull())load.setValue(m.get("loadPct").getAsInt());
-            AccountView.styleProgressBar(load,load.getValue()>100?AccountView.BAD:load.getValue()>=70?AccountView.WARN:AccountView.OK);
+            int pct=m.has("loadPct")&&!m.get("loadPct").isJsonNull()?m.get("loadPct").getAsInt():0;
+            load.setValue(pct);
+            AccountView.styleProgressBar(load,pct>100?AccountView.BAD:pct>=70?AccountView.WARN:AccountView.OK);
             loads.add(load);loads.add(new JLabel(value(m,"usedHours")+" giờ đã phân / "+value(m,"capacity")+" giờ rảnh"));loads.add(Box.createVerticalStrut(12));
         }
             if(current().leader){
@@ -708,7 +718,7 @@ final class WorkspaceView extends JPanel {
             String body=draft.getText().trim();
             count.setText(body.length()+" / 1000");
             send.setEnabled(!body.isEmpty()&&body.length()<=1000);
-            count.setForeground(body.length()>1000?new Color(0xA3231B):AccountView.MUTED);
+            count.setForeground(body.length()>1000?Theme.BAD:AccountView.MUTED);
         });
         draft.addActionListener(e->send.doClick());compose.add(sendActions,BorderLayout.EAST);
         var composer=new JPanel(new BorderLayout(0,4));
