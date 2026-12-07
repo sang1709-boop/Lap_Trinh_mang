@@ -2,7 +2,7 @@ package vn.ktd.taskhub.client.feature.discussion.view;
 
 import com.google.gson.*;
 import java.awt.*;
-import java.util.*;
+import vn.ktd.taskhub.client.ChatHistory;
 import javax.swing.*;
 import vn.ktd.taskhub.client.AccountView;
 import vn.ktd.taskhub.client.feature.discussion.controller.DiscussionController;
@@ -25,7 +25,7 @@ public final class ChatPanel extends JPanel {
     private final DiscussionController controller;
     private long groupId;
 
-    private final JTextArea groupChatArea = new JTextArea(16, 40);
+    private final ChatHistory groupChatArea = new ChatHistory();
     private final JTextField groupInput = new JTextField(30);
     private final JButton groupRefreshBtn = new JButton("Tải lại");
     private final JButton groupSendBtn = new JButton("Gửi");
@@ -33,7 +33,7 @@ public final class ChatPanel extends JPanel {
     private final JLabel groupCount = new JLabel("0 / 1000");
 
     private final JComboBox<PeerItem> peerBox = new JComboBox<>();
-    private final JTextArea privateChatArea = new JTextArea(16, 40);
+    private final ChatHistory privateChatArea = new ChatHistory();
     private final JTextField privateInput = new JTextField(30);
     private final JButton privateRefreshBtn = new JButton("Tải lại");
     private final JButton privateSendBtn = new JButton("Gửi");
@@ -66,25 +66,6 @@ public final class ChatPanel extends JPanel {
         groupHeader.setText("Chat nhóm · " + (others + 1) + " thành viên");
         refreshGroupMessages();
         refreshPrivateMessages();
-    }
-
-    private static JTextArea messageArea(JTextArea area) {
-        area.setEditable(false);
-        area.setLineWrap(true);
-        area.setWrapStyleWord(true);
-        area.setFont(AccountView.font(15, Font.PLAIN));
-        area.setForeground(AccountView.INK);
-        area.setBackground(Color.WHITE);
-        area.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
-        return area;
-    }
-
-    private static JScrollPane areaScroll(JTextArea area) {
-        var scroll = new JScrollPane(area);
-        scroll.setBorder(BorderFactory.createLineBorder(AccountView.LINE, 1, true));
-        scroll.getViewport().setBackground(Color.WHITE);
-        scroll.getVerticalScrollBar().setUnitIncrement(18);
-        return scroll;
     }
 
     private static JPanel composer(JTextField input, JLabel count, JButton send, JButton refresh) {
@@ -123,7 +104,7 @@ public final class ChatPanel extends JPanel {
         var groupHint = AccountView.label("Kênh tách khỏi bình luận task", 13, Font.PLAIN, AccountView.MUTED);
         groupHead.add(groupHint, BorderLayout.EAST);
         groupTab.add(groupHead, BorderLayout.NORTH);
-        groupTab.add(areaScroll(messageArea(groupChatArea)), BorderLayout.CENTER);
+        groupTab.add(groupChatArea, BorderLayout.CENTER);
         groupTab.add(composer(groupInput, groupCount, groupSendBtn, groupRefreshBtn), BorderLayout.SOUTH);
         tabs.addTab("Chat nhóm", groupTab);
 
@@ -139,7 +120,7 @@ public final class ChatPanel extends JPanel {
         var privateHint = AccountView.label("Chỉ hai người thấy cuộc trò chuyện này", 13, Font.PLAIN, AccountView.MUTED);
         pTop.add(privateHint);
         privateTab.add(pTop, BorderLayout.NORTH);
-        privateTab.add(areaScroll(messageArea(privateChatArea)), BorderLayout.CENTER);
+        privateTab.add(privateChatArea, BorderLayout.CENTER);
         privateTab.add(composer(privateInput, privateCount, privateSendBtn, privateRefreshBtn), BorderLayout.SOUTH);
         tabs.addTab("Chat riêng 1-1", privateTab);
 
@@ -188,7 +169,7 @@ public final class ChatPanel extends JPanel {
     private void refreshPrivateMessages() {
         if (groupId <= 0) return;
         PeerItem peer = (PeerItem) peerBox.getSelectedItem();
-        if (peer == null) { privateChatArea.setText("Chưa có thành viên khác trong nhóm."); return; }
+        if (peer == null) { privateChatArea.empty("Chưa có thành viên khác trong nhóm."); return; }
         controller.listPrivateMessages(groupId, peer.userId, res -> renderMessages(privateChatArea, res.getAsJsonArray("messages")), this::showError);
     }
 
@@ -204,16 +185,16 @@ public final class ChatPanel extends JPanel {
         }, this::showError);
     }
 
-    private static void renderMessages(JTextArea area, JsonArray arr) {
-        if (arr == null || arr.isEmpty()) { area.setText("Chưa có tin nhắn nào."); return; }
-        java.util.List<String> lines = new ArrayList<>();
+    private void renderMessages(ChatHistory area, JsonArray arr) {
+        if (arr == null || arr.isEmpty()) { area.empty("Chưa có tin nhắn nào."); return; }
+        area.clear();
         for (int i = arr.size() - 1; i >= 0; i--) {
             JsonObject m = arr.get(i).getAsJsonObject();
-            lines.add(String.format("[%s] %s (%s): %s",
-                m.get("created_at").getAsString(), m.get("full_name").getAsString(),
-                m.get("student_id").getAsString(), m.get("body").getAsString()));
+            String author = m.get("full_name").getAsString() + " (" + m.get("student_id").getAsString() + ")";
+            area.append(author, m.get("created_at").getAsString(), m.get("body").getAsString(),
+                    m.get("sender_user_id").getAsLong() == session.getCurrentUserId());
         }
-        area.setText(String.join("\n", lines));
+        area.finish();
     }
 
     private void showError(String msg) { JOptionPane.showMessageDialog(this, msg, "Lỗi", JOptionPane.ERROR_MESSAGE); }
