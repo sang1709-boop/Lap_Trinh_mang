@@ -36,6 +36,10 @@ public final class Theme {
         return new Font("Segoe UI", style, 14);
     }
 
+    public static String htmlColor(Color color) {
+        return String.format("#%06x", color.getRGB() & 0xffffff);
+    }
+
     public static Font font(int size, int style) {
         return ((style & Font.BOLD) == 0 ? REGULAR : BOLD).deriveFont(style, (float) size);
     }

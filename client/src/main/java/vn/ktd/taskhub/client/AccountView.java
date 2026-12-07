@@ -316,7 +316,7 @@ public final class AccountView {
             for (int i = 0; i < checks.length; i++) {
                 if (i == 1) lines.append("<br>");
                 if (checks[i]) count++;
-                lines.append(checks[i] ? "<font color='#13693A'>✓ " : "<font color='#5B6678'>– ")
+                lines.append(checks[i] ? "<font color='" + Theme.htmlColor(Theme.OK) + "'>✓ " : "<font color='" + Theme.htmlColor(Theme.MUTED) + "'>– ")
                         .append(names[i]).append("</font>&nbsp; ");
             }
             for (int i = 0; i < 5; i++)
