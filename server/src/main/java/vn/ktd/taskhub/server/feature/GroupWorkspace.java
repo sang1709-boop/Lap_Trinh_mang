@@ -46,6 +46,21 @@ final class GroupWorkspace {
     }
 
     static JsonObject execute(TeamRequest q,String action) throws SQLException {
+        if(action.equals("GROUP_HISTORY")){
+            return TeamRequest.result("rows",Sql.rows(q.db(),"""
+                SELECT g.name,m.joined_at,m.ended_at,
+                    CASE WHEN m.membership_status='active' THEN (
+                        SELECT CASE WHEN COUNT(*)=COUNT(t.completed_at)
+                                    AND MIN(t.task_status='completed')=1 THEN MAX(t.completed_at) END
+                        FROM task_assignments a JOIN tasks t USING(task_id)
+                        WHERE a.assignee_user_id=m.user_id AND t.group_id=m.group_id
+                          AND a.is_current=1 AND a.assigned_at>=m.joined_at
+                          AND t.deleted_at IS NULL AND t.task_status<>'cancelled'
+                    ) END AS finished_at
+                FROM memberships m JOIN student_groups g USING(group_id)
+                WHERE m.user_id=? ORDER BY m.joined_at DESC,m.membership_id DESC
+                """,q.user()));
+        }
         if(action.equals("GROUP_CREATE")){
             String name=q.field("name");
             if(name.length()<3 || name.length()>50)throw TeamRequest.invalid();

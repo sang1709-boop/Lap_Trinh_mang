@@ -18,10 +18,10 @@ HIDDEN = sp.CREATE_NO_WINDOW
 
 def start():
     env = os.environ.copy()
-    if not env.get("KTD_TLS_PASSWORD"):
-        for line in (ROOT / ".env").read_text(encoding="utf-8-sig").splitlines():
-            if line.startswith("KTD_TLS_PASSWORD="):
-                env["KTD_TLS_PASSWORD"] = line.partition("=")[2]
+    for line in (ROOT / ".env").read_text(encoding="utf-8-sig").splitlines():
+        key, _, value = line.partition("=")
+        if key.startswith("KTD_") and value.strip() and not env.get(key):
+            env[key] = value.strip()
     if not env.get("KTD_TLS_PASSWORD") or not (ROOT / "cert/server.p12").is_file():
         raise RuntimeError("Prepare the TLS certificate as described in README.md.")
     env["KTD_SERVER_CERT"] = str(ROOT / "cert/server.pem")

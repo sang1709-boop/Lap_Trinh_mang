@@ -119,7 +119,8 @@ public final class AccountActions {
             out.addProperty("requestId",request);
         }
         event(id,"otp_issued");
-        mail(e,"Mục đích: "+purpose+"\nMã yêu cầu: "+challenge+"\nOTP: "+code+"\nHiệu lực 5 phút.");
+        String what=purpose.equals("reset_password")?"đặt lại mật khẩu":purpose.equals("register")?"đăng ký tài khoản":"đổi email";
+        mail(e,"KTD Task Hub – mã xác nhận để "+what+".\n\nMục đích: "+purpose+"\nMã yêu cầu: "+challenge+"\nOTP: "+code+"\nHiệu lực 5 phút. Không chia sẻ mã này với bất kỳ ai.");
     }
     private void resetRequest()throws SQLException{
         out.addProperty("message","Nếu thông tin phù hợp, hãy liên hệ quản trị viên để nhận mã xác nhận.");
@@ -147,7 +148,19 @@ public final class AccountActions {
     }
     private void verify()throws SQLException{
         String purpose=get("purpose");long challenge;
-        try{challenge=Long.parseLong(get("challengeId"));}catch(NumberFormatException ex){throw new IllegalArgumentException("INVALID_OTP");}
+        if(purpose.equals("reset_password") && get("challengeId").isEmpty()){
+            // Quên mật khẩu: người dùng chỉ nhập MSSV và OTP, server tự tìm mã OTP mới nhất còn hiệu lực.
+            var latest=one(db,"""
+                SELECT c.challenge_id FROM otp_challenges c JOIN users u ON u.user_id=c.user_id
+                WHERE u.student_id=? AND c.purpose='reset_password' AND c.expires_at>NOW(3)
+                AND c.revoked_at IS NULL AND c.consumed_at IS NULL AND c.failed_attempts<3
+                ORDER BY c.issued_at DESC,c.challenge_id DESC LIMIT 1
+                """,get("studentId"));
+            require(latest!=null,"INVALID_OTP");
+            challenge=latest.get("challenge_id").getAsLong();
+        }else{
+            try{challenge=Long.parseLong(get("challengeId"));}catch(NumberFormatException ex){throw new IllegalArgumentException("INVALID_OTP");}
+        }
         var row=one(db,"""
             SELECT c.*,CONVERT(c.code_digest USING ascii) AS hash,COALESCE(u.student_id,r.student_id) AS student
             FROM otp_challenges c LEFT JOIN users u ON u.user_id=c.user_id
@@ -165,6 +178,11 @@ public final class AccountActions {
             update(db,"UPDATE otp_challenges SET failed_attempts=failed_attempts+1 WHERE challenge_id=?",challenge);
             event(id,"otp_failed");audit("OTP_FAIL",null,null,"failed","INVALID_OTP");
             out.addProperty("error","INVALID_OTP");return;
+        }
+        if(purpose.equals("reset_password") && get("checkOnly").equals("true")){
+            // Bước nhập OTP: chỉ kiểm tra mã, chưa đổi mật khẩu và chưa tiêu hao mã.
+            out.addProperty("message","OTP hợp lệ.");
+            return;
         }
         if(purpose.equals("register")){
             update(db,"INSERT INTO users(student_id,email,full_name,birth_date,password_hash) SELECT student_id,school_email,full_name,birth_date,password_hash FROM registration_requests WHERE request_id=?",row.get("registration_id").getAsLong());
@@ -189,7 +207,3 @@ public final class AccountActions {
         out.addProperty("message","Đã xác minh.");
     }
 }
-
-
-
-
