@@ -674,33 +674,19 @@ final class WorkspaceView extends JPanel {
     }
     private void showChat(){
         var panel=card();var bar=actions();bar.add(heading(current().name,18));
-        var messages=new JTextPane();
-        messages.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES,true);
-        messages.setFont(context.getFont().deriveFont(Font.PLAIN,15f));
-        messages.setEditable(false);messages.setBackground(Color.WHITE);
-        messages.getAccessibleContext().setAccessibleName("Lịch sử trao đổi nhóm");
-        messages.setBorder(BorderFactory.createEmptyBorder(10,12,10,12));
-        var history=scroll(messages);
-        var author=messages.addStyle("author",null);
-        javax.swing.text.StyleConstants.setBold(author,true);
-        javax.swing.text.StyleConstants.setForeground(author,AccountView.BLUE);
-        var timestamp=messages.addStyle("time",null);
-        javax.swing.text.StyleConstants.setForeground(timestamp,AccountView.MUTED);
-        javax.swing.text.StyleConstants.setFontSize(timestamp,12);
+        var history=new ChatHistory();
+        history.getAccessibleContext().setAccessibleName("Lịch sử trao đổi nhóm");
         Consumer<JsonObject> display=r->{
             var rows=r.getAsJsonArray("messages");
-            messages.setText("");
-            var document=messages.getStyledDocument();
-            try{
-                if(rows.isEmpty())document.insertString(0,"Chưa có tin nhắn trong nhóm.",timestamp);
-                for(int i=rows.size()-1;i>=0;i--){
-                    var message=rows.get(i).getAsJsonObject();
-                    document.insertString(document.getLength(),value(message,"full_name"),author);
-                    document.insertString(document.getLength(),"   "+value(message,"created_at")+"\n",timestamp);
-                    document.insertString(document.getLength(),value(message,"body")+(i==0?"":"\n\n"),null);
-                }
-            }catch(javax.swing.text.BadLocationException ex){throw new IllegalStateException(ex);}
-            SwingUtilities.invokeLater(()->history.getVerticalScrollBar().setValue(history.getVerticalScrollBar().getMaximum()));
+            history.clear();
+            if(rows.isEmpty()){history.empty("Chưa có tin nhắn trong nhóm.");return;}
+            for(int i=rows.size()-1;i>=0;i--){
+                var message=rows.get(i).getAsJsonObject();
+                String author=value(message,"full_name");
+                boolean mine=message.has("sender_user_id")?message.get("sender_user_id").getAsLong()==userId:author.equals(name);
+                history.append(author,value(message,"created_at"),value(message,"body"),mine);
+            }
+            history.finish();
         };
         bar.add(button("Làm mới",()->request("GROUP_CHAT_LIST",groupArgs(),display)));panel.add(bar,BorderLayout.NORTH);
         panel.add(history);var compose=new JPanel(new BorderLayout(8,0));compose.setOpaque(false);
