@@ -1,4 +1,5 @@
 package vn.ktd.taskhub.client.feature;
+import vn.ktd.taskhub.client.Theme;
 
 import com.google.gson.*;
 import javax.swing.*;
@@ -25,7 +26,7 @@ public final class TeamWindow extends JDialog {
         var bar=new JPanel(new FlowLayout(FlowLayout.LEADING,16,10));
         bar.setBackground(Color.WHITE);
         var brand=new JLabel("KTD Task Hub");
-        brand.setFont(new Font("Segoe UI",Font.BOLD,19));brand.setForeground(new Color(0x2748D8));bar.add(brand);
+        brand.setFont(Theme.font(19,Font.BOLD));brand.setForeground(Theme.BLUE);bar.add(brand);
         if(groups.getItemCount()>0){bar.add(new JLabel("Nhóm"));bar.add(groups);}
         add(bar,BorderLayout.NORTH);
         add(tabs);selectGroup();groups.addActionListener(e->selectGroup());
