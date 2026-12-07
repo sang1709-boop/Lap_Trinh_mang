@@ -851,6 +851,42 @@ public final class TaskService {
         return out;
     }
 
+    // --- 3.3.4 Tải nội dung tệp minh chứng để chủ nhóm / người nộp xem trực tiếp ---
+    public static JsonObject downloadEvidence(Connection db, SocketSession session, JsonObject in) throws SQLException {
+        long actor = session.authenticatedUser();
+        long submissionId = reqLong(in, "submissionId");
+        int slotNo = optLong(in, "slotNo") != null ? optLong(in, "slotNo").intValue() : 1;
+
+        JsonObject row = TaskDao.queryOne(db, """
+            SELECT t.group_id, es.submitted_by, ef.file_name, ef.content_type, ef.storage_path
+            FROM evidence_submissions es
+            JOIN tasks t ON t.task_id = es.task_id
+            JOIN evidence_files ef ON ef.submission_id = es.submission_id
+            WHERE es.submission_id = ? AND ef.slot_no = ? AND t.deleted_at IS NULL
+            """, submissionId, slotNo);
+        require(row != null, "EVIDENCE_NOT_FOUND");
+
+        long groupId = row.get("group_id").getAsLong();
+        JsonObject membership = requireActiveMember(db, groupId, actor, false);
+        long submittedBy = row.get("submitted_by").getAsLong();
+        require(isLeader(membership) || submittedBy == actor, "PERMISSION_DENIED");
+
+        Path path = Path.of(str(row, "storage_path"));
+        require(Files.isRegularFile(path), "EVIDENCE_FILE_MISSING");
+        try {
+            byte[] bytes = Files.readAllBytes(path);
+            String encoded = Base64.getEncoder().encodeToString(bytes);
+            require(encoded.length() <= vn.ktd.taskhub.shared.protocol.MessageCodec.MAX_BYTES - 2048, "FILE_TOO_LARGE_FOR_FRAME");
+            JsonObject out = new JsonObject();
+            out.addProperty("fileName", str(row, "file_name"));
+            out.addProperty("contentType", str(row, "content_type"));
+            out.addProperty("base64Content", encoded);
+            return out;
+        } catch (IOException ex) {
+            throw new SQLException("EVIDENCE_READ_ERROR", ex);
+        }
+    }
+
     private static List<JsonObject> collectAncestorsFromRoot(Connection db, JsonObject node) throws SQLException {
         List<JsonObject> chain = new ArrayList<>();
         Long parentId = optLong(node, "parent_task_id");

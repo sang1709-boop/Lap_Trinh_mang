@@ -53,10 +53,17 @@ final class PersonalStagePanel extends JPanel {
         return grid.selected();
     }
 
+    void onOpenStage(java.util.function.Consumer<JsonObject> handler) {
+        grid.onOpen(() -> {
+            var row = grid.selected();
+            if (row != null && row.has("task_id") && !row.has("subtask_id")) {
+                handler.accept(row);
+            }
+        });
+    }
+
     private void showStages(JsonArray personal) {
-        var rows = new JsonArray();
-        rows.addAll(assignedStages);
-        rows.addAll(personal);
+        var rows = mergeStages(personal);
         grid.showRows(rows);
         hint.setText(rows.isEmpty() && editable
                 ? "Bạn có thể chia nhỏ công việc hoặc thực hiện trực tiếp."
@@ -98,8 +105,8 @@ final class PersonalStagePanel extends JPanel {
 
     private void changeStatus(String previous, String next) {
         var row = grid.selected();
-        if (row == null || !row.has("subtask_id")) {
-            JOptionPane.showMessageDialog(this, "Chọn một công đoạn cá nhân trong bảng.");
+        if (row == null || (!row.has("subtask_id") && !row.has("task_id"))) {
+            JOptionPane.showMessageDialog(this, "Chọn một công đoạn trong bảng.");
             return;
         }
         if (!previous.equals(row.get("task_status").getAsString())) {
@@ -107,10 +114,30 @@ final class PersonalStagePanel extends JPanel {
                     ? "Chỉ có thể bắt đầu công đoạn chưa thực hiện." : "Hãy bắt đầu công đoạn trước khi hoàn thành.");
             return;
         }
-        var data = task.deepCopy();
-        data.add("stageId", row.get("subtask_id"));
-        data.addProperty("status", next);
-        send("PERSONAL_STAGE_STATUS", data);
+        if (row.has("subtask_id")) {
+            var data = task.deepCopy();
+            data.add("stageId", row.get("subtask_id"));
+            data.addProperty("status", next);
+            send("PERSONAL_STAGE_STATUS", data);
+        } else {
+            var data = new JsonObject();
+            data.add("taskId", row.get("task_id"));
+            data.addProperty("newStatus", next);
+            api.send("TASK_STATUS_CHANGE", data, reply -> {
+                row.addProperty("task_status", next);
+                grid.showRows(mergeStages(null));
+            });
+        }
+    }
+
+    private JsonArray lastPersonal = new JsonArray();
+
+    private JsonArray mergeStages(JsonArray personal) {
+        if (personal != null) lastPersonal = personal;
+        var rows = new JsonArray();
+        rows.addAll(assignedStages);
+        rows.addAll(lastPersonal);
+        return rows;
     }
 
     private void send(String action, JsonObject data) {

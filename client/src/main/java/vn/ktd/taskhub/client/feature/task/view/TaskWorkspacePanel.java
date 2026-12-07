@@ -13,7 +13,6 @@ import vn.ktd.taskhub.client.feature.discussion.controller.DiscussionController;
 import vn.ktd.taskhub.client.feature.task.controller.TaskController;
 import vn.ktd.taskhub.client.feature.task.model.Tv3SessionClient;
 import vn.ktd.taskhub.shared.dto.discussion.DiscussionRules;
-import vn.ktd.taskhub.shared.dto.task.TaskRules;
 
 /**
  * Giao diện Quản lý công việc (3.1, 3.3) và Bình luận trong task (5.1.1).

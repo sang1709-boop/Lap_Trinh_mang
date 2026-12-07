@@ -15,7 +15,7 @@ public final class TaskHandler {
         "TASK_SEARCH", "TASK_DETAIL", "TASK_CREATE", "TASK_ASSIGN",
         "SUBTASK_CREATE", "TASK_UPDATE", "TASK_EXTEND", "TASK_BUDGET_INCREASE",
         "TASK_CANCEL", "TASK_DELETE", "TASK_STATUS_CHANGE", "TASK_REOPEN",
-        "EVIDENCE_SUBMIT", "EVIDENCE_REVIEW"
+        "EVIDENCE_SUBMIT", "EVIDENCE_REVIEW", "EVIDENCE_DOWNLOAD"
     );
 
     private TaskHandler() {}
@@ -43,13 +43,14 @@ public final class TaskHandler {
                 case "TASK_REOPEN" -> TaskService.reopenTask(db, session, data);
                 case "EVIDENCE_SUBMIT" -> TaskService.submitEvidence(db, session, data);
                 case "EVIDENCE_REVIEW" -> TaskService.reviewEvidence(db, session, data);
+                case "EVIDENCE_DOWNLOAD" -> TaskService.downloadEvidence(db, session, data);
                 default -> throw new IllegalArgumentException("UNKNOWN_ACTION");
             };
             db.commit();
             return result;
         } catch (IllegalArgumentException ex) {
             db.rollback();
-            if (!"TASK_SEARCH".equals(action) && !"TASK_DETAIL".equals(action)) {
+            if (!"TASK_SEARCH".equals(action) && !"TASK_DETAIL".equals(action) && !"EVIDENCE_DOWNLOAD".equals(action)) {
                 String failAction = switch (action) {
                     case "TASK_UPDATE", "TASK_EXTEND", "TASK_BUDGET_INCREASE", "TASK_CANCEL" -> "TASK_UPDATE_DENIED";
                     case "TASK_DELETE" -> "TASK_DELETE_DENIED";
