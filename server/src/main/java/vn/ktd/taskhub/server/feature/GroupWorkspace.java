@@ -98,7 +98,7 @@ final class GroupWorkspace {
                 """,group,group,role,q.user(),group,role,q.user());
             return TeamRequest.result("tasks",rows);
         }
-        if(action.equals("EVIDENCE_DOWNLOAD")) return downloadEvidence(q, group, role);
+        if(action.equals("EVIDENCE_DOWNLOAD_CHUNK")) return downloadEvidence(q, group, role);
         if(action.equals("TASK_DETAIL")){
             long id=q.id("taskId");
             var task=Sql.rows(q.db(),"""
@@ -109,7 +109,7 @@ final class GroupWorkspace {
             var result=task.get(0).getAsJsonObject();
             result.add("personalStages", PersonalStages.list(q, id, role.equals("leader")));
             result.add("history",Sql.rows(q.db(),"SELECT h.changed_at,u.full_name,h.new_status FROM task_status_history h JOIN users u ON u.user_id=h.changed_by WHERE h.task_id=? ORDER BY h.history_id DESC LIMIT 50",id));
-            result.add("evidence",Sql.rows(q.db(),"SELECT s.submission_id,s.submitted_by,s.version_no,s.review_status,s.submitted_at,f.slot_no,f.file_name FROM evidence_submissions s LEFT JOIN evidence_files f USING(submission_id) WHERE s.task_id=? AND (?='leader' OR s.submitted_by=?) ORDER BY s.submission_id DESC,f.slot_no LIMIT 100",id,role,q.user()));
+            result.add("evidence",Sql.rows(q.db(),"SELECT s.submission_id,s.submitted_by,s.version_no,s.review_status,s.review_reason,s.submitted_at,f.slot_no,f.file_name FROM evidence_submissions s LEFT JOIN evidence_files f USING(submission_id) WHERE s.task_id=? AND (?='leader' OR s.submitted_by=?) ORDER BY s.submission_id DESC,f.slot_no LIMIT 100",id,role,q.user()));
             result.add("stages",Sql.rows(q.db(),"""
                 SELECT c.task_id,c.title,c.task_status,c.task_type,c.estimated_hours,c.deadline,a.assignee_user_id AS owner
                 FROM tasks c LEFT JOIN task_assignments a ON a.current_task_key=c.task_id
@@ -124,7 +124,7 @@ final class GroupWorkspace {
         }
         if(action.equals("GROUP_MEMBERS")){
             var data=TeamRequest.result("members",Sql.rows(q.db(),"""
-                SELECT u.full_name,u.student_id,m.member_role,(SELECT COUNT(*) FROM task_assignments a JOIN tasks t USING(task_id)
+                SELECT u.user_id,u.full_name,u.student_id,m.member_role,(SELECT COUNT(*) FROM task_assignments a JOIN tasks t USING(task_id)
                 WHERE a.is_current=1 AND a.assignee_user_id=u.user_id AND t.group_id=m.group_id AND t.deleted_at IS NULL AND t.task_status IN ('in_progress','not_started')) task_count
                 FROM memberships m JOIN users u USING(user_id)
                 WHERE m.group_id=? AND m.membership_status='active' ORDER BY m.member_role,u.full_name

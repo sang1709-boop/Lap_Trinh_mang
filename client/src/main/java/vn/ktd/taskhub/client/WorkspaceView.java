@@ -272,7 +272,10 @@ final class WorkspaceView extends JPanel {
         boolean scoped=switch(next){case HOME,GROUP,TASKS,TASK,CHAT,WORKLOAD->true;default->false;};
         if(scoped && current()!=null){
             var picker=actions();picker.add(groups);top.add(picker,BorderLayout.EAST);
-            if(next==Page.TASKS&&active.leader)picker.add(primary("+ Tạo công việc",()->open(Page.WORKLOAD)));
+            if(next==Page.TASKS&&active.leader){
+                picker.add(button("+ Tạo (Nhiều GĐ)",this::openCreateTaskDialog));
+                picker.add(primary("+ Tạo công việc",()->open(Page.WORKLOAD)));
+            }
         }
         main.add(top,BorderLayout.NORTH);main.add(content);
         if(scoped && current()==null && next!=Page.HOME && next!=Page.TASKS){
@@ -519,7 +522,7 @@ final class WorkspaceView extends JPanel {
                 value(selectedTask,"owner").equals(Long.toString(userId))
                         && java.util.Set.of("not_started","in_progress").contains(value(selectedTask,"task_status")));
         sections.addTab("Công đoạn",stagePanel);
-        var evidence=new TeamPanel.Grid(new String[]{"version_no","file_name","submitted_at","review_status"},"Phiên bản","Tệp","Thời gian nộp","Trạng thái");
+        var evidence=new TeamPanel.Grid(new String[]{"version_no","file_name","submitted_at","review_status","review_reason"},"Phiên bản","Tệp","Thời gian nộp","Trạng thái","Lý do");
         var history=new TeamPanel.Grid(new String[]{"changed_at","full_name","new_status"},"Thời điểm","Người cập nhật","Trạng thái");
         var evidencePanel = new JPanel(new BorderLayout());
         var evidenceActions = actions();
@@ -584,6 +587,15 @@ final class WorkspaceView extends JPanel {
         approveBtn.setEnabled(false);returnBtn.setEnabled(false);
         if(mine){bar.add(startBtn);bar.add(finishBtn);bar.add(submitBtn);}
         if(leader){bar.add(approveBtn);bar.add(returnBtn);}
+        boolean openStatus=taskStatus.equals("not_started")||taskStatus.equals("in_progress");
+        if((leader||mine)&&openStatus)bar.add(button("+ Chia nhỏ",()->openSubtaskDialog(taskId,leader)));
+        if(leader&&openStatus){
+            bar.add(button("Gia hạn",()->openExtendDialog(taskId)));
+            bar.add(button("Tăng giờ",()->openBudgetDialog(taskId)));
+            var cancelBtn=button("Hủy việc",()->openCancelDialog(taskId));
+            cancelBtn.setForeground(new Color(0xA3231B));bar.add(cancelBtn);
+        }
+        if(leader&&taskStatus.equals("completed"))bar.add(button("Mở lại",()->openReopenDialog(taskId)));
         var d=groupArgs();d.add("taskId",selectedTask.get("task_id"));
         request("TASK_DETAIL",d,r->{
             if(current().leader){
@@ -706,7 +718,161 @@ final class WorkspaceView extends JPanel {
         draftLabel.setLabelFor(draft);
         composer.add(draftLabel,BorderLayout.NORTH);
         composer.add(compose);
-        panel.add(composer,BorderLayout.SOUTH);content.add(panel);request("GROUP_CHAT_LIST",groupArgs(),display);
+        panel.add(composer,BorderLayout.SOUTH);
+
+        var privPanel=card();var privBar=actions();privBar.add(heading("Chat riêng 1–1 · "+current().name,18));
+        var peerBox=new JComboBox<Group>();
+        var privMessages=new JTextPane();
+        privMessages.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES,true);
+        privMessages.setFont(context.getFont().deriveFont(Font.PLAIN,15f));
+        privMessages.setEditable(false);privMessages.setBackground(Color.WHITE);
+        privMessages.setBorder(BorderFactory.createEmptyBorder(10,12,10,12));
+        var privHistory=scroll(privMessages);
+        Consumer<JsonObject> displayPriv=r->{
+            var rows=r.getAsJsonArray("messages");privMessages.setText("");
+            var doc=privMessages.getStyledDocument();
+            try{
+                if(rows.isEmpty())doc.insertString(0,"Chưa có tin nhắn riêng với thành viên này.",timestamp);
+                for(int i=rows.size()-1;i>=0;i--){
+                    var msg=rows.get(i).getAsJsonObject();
+                    doc.insertString(doc.getLength(),value(msg,"full_name"),author);
+                    doc.insertString(doc.getLength(),"   "+value(msg,"created_at")+"\n",timestamp);
+                    doc.insertString(doc.getLength(),value(msg,"body")+(i==0?"":"\n\n"),null);
+                }
+            }catch(javax.swing.text.BadLocationException ex){throw new IllegalStateException(ex);}
+            SwingUtilities.invokeLater(()->privHistory.getVerticalScrollBar().setValue(privHistory.getVerticalScrollBar().getMaximum()));
+        };
+        Runnable loadPriv=()->{
+            var peer=(Group)peerBox.getSelectedItem();
+            if(peer==null){privMessages.setText("Chưa có thành viên khác để nhắn riêng.");return;}
+            var d=groupArgs();d.addProperty("peerUserId",peer.id);
+            request("CHAT_PRIVATE_LIST",d,displayPriv);
+        };
+        privBar.add(new JLabel("Người nhận:"));privBar.add(peerBox);
+        privBar.add(button("Làm mới",loadPriv));privPanel.add(privBar,BorderLayout.NORTH);
+        privPanel.add(privHistory);
+        var privDraft=new JTextField();AccountView.input(privDraft);
+        var privSend=primary("Gửi riêng",()->{
+            var peer=(Group)peerBox.getSelectedItem();if(peer==null)return;
+            String body=privDraft.getText().trim();if(body.isEmpty()||body.length()>1000){JOptionPane.showMessageDialog(this,"Nhập từ 1 đến 1000 ký tự.");return;}
+            var d=groupArgs();d.addProperty("recipientId",peer.id);d.addProperty("body",body);
+            request("CHAT_PRIVATE_SEND",d,r->{if(privDraft.getText().trim().equals(body))privDraft.setText("");displayPriv.accept(r);});
+        });
+        privDraft.addActionListener(e->privSend.doClick());
+        var privCompose=new JPanel(new BorderLayout(8,0));privCompose.setOpaque(false);
+        privCompose.add(privDraft);privCompose.add(privSend,BorderLayout.EAST);
+        privPanel.add(privCompose,BorderLayout.SOUTH);
+        peerBox.addActionListener(e->loadPriv.run());
+
+        var chatTabs=AccountView.tabs();
+        chatTabs.addTab("Chat nhóm",panel);
+        chatTabs.addTab("Chat riêng (1–1)",privPanel);
+        content.add(chatTabs);
+        request("GROUP_CHAT_LIST",groupArgs(),display);
+        request("GROUP_MEMBERS",groupArgs(),r->{
+            peerBox.removeAllItems();
+            for(var e:r.getAsJsonArray("members")){
+                var m=e.getAsJsonObject();long uid=m.has("user_id")?m.get("user_id").getAsLong():0;
+                if(uid>0&&uid!=userId)peerBox.addItem(new Group(uid,value(m,"full_name")+" ("+value(m,"student_id")+")",false,1));
+            }
+            loadPriv.run();
+        });
+    }
+
+    private void openCreateTaskDialog(){
+        request("GROUP_MEMBERS",groupArgs(),r->{
+            var members=new JComboBox<Group>();
+            for(var e:r.getAsJsonArray("members")){
+                var m=e.getAsJsonObject();long uid=m.has("user_id")?m.get("user_id").getAsLong():0;
+                if(uid>0)members.addItem(new Group(uid,value(m,"full_name")+" ("+value(m,"student_id")+")",false,1));
+            }
+            var title=new JTextField(20);var desc=new JTextField(20);
+            var type=new JComboBox<>(new String[]{"multi_stage","simple"});
+            var prio=new JComboBox<>(new String[]{"medium","high","low"});
+            var hours=new JTextField("4",8);var dl=new JTextField(java.time.LocalDate.now().plusDays(7)+" 23:59:00",18);
+            var p=new JPanel(new GridLayout(0,2,6,6));
+            p.add(new JLabel("Tên công việc (3–100 ký tự):"));p.add(title);
+            p.add(new JLabel("Mô tả:"));p.add(desc);
+            p.add(new JLabel("Loại:"));p.add(type);
+            p.add(new JLabel("Ưu tiên:"));p.add(prio);
+            p.add(new JLabel("Ước tính (giờ > 0):"));p.add(hours);
+            p.add(new JLabel("Hạn chót (yyyy-MM-dd HH:mm:ss):"));p.add(dl);
+            p.add(new JLabel("Người phụ trách:"));p.add(members);
+            if(JOptionPane.showConfirmDialog(this,p,"Tạo công việc (3.1.1)",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+            var chosen=(Group)members.getSelectedItem();if(chosen==null)return;
+            double h;try{h=Double.parseDouble(hours.getText().trim());}catch(NumberFormatException ex){JOptionPane.showMessageDialog(this,"Giờ không hợp lệ.");return;}
+            var d=groupArgs();d.addProperty("title",title.getText());d.addProperty("description",desc.getText());
+            d.addProperty("taskType",(String)type.getSelectedItem());d.addProperty("priority",(String)prio.getSelectedItem());
+            d.addProperty("estimatedHours",h);d.addProperty("deadline",dl.getText());d.addProperty("assigneeId",chosen.id);
+            request("TASK_CREATE",d,ok->{JOptionPane.showMessageDialog(this,"Đã tạo công việc.");open(Page.TASKS);});
+        });
+    }
+
+    private void openSubtaskDialog(long parentId,boolean leader){
+        Runnable showForm=()->{
+            var title=new JTextField(20);var hours=new JTextField("2",8);
+            var dl=new JTextField(value(selectedTask,"deadline"),18);
+            var members=new JComboBox<Group>();
+            var p=new JPanel(new GridLayout(0,2,6,6));
+            p.add(new JLabel("Tên công đoạn:"));p.add(title);
+            p.add(new JLabel("Ước tính (giờ):"));p.add(hours);
+            p.add(new JLabel("Hạn mốc:"));p.add(dl);
+            if(leader){
+                request("GROUP_MEMBERS",groupArgs(),r->{
+                    for(var e:r.getAsJsonArray("members")){
+                        var m=e.getAsJsonObject();long uid=m.has("user_id")?m.get("user_id").getAsLong():0;
+                        if(uid>0)members.addItem(new Group(uid,value(m,"full_name")+" ("+value(m,"student_id")+")",false,1));
+                    }
+                    p.add(new JLabel("Người phụ trách:"));p.add(members);
+                    submitSubtask(parentId,p,title,hours,dl,members);
+                });
+            }else submitSubtask(parentId,p,title,hours,dl,null);
+        };
+        showForm.run();
+    }
+
+    private void submitSubtask(long parentId,JPanel p,JTextField title,JTextField hours,JTextField dl,JComboBox<Group> members){
+        if(JOptionPane.showConfirmDialog(this,p,"Chia nhỏ công việc (3.1.3)",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+        double h;try{h=Double.parseDouble(hours.getText().trim());}catch(NumberFormatException ex){JOptionPane.showMessageDialog(this,"Giờ không hợp lệ.");return;}
+        var d=new JsonObject();d.addProperty("parentTaskId",parentId);d.addProperty("title",title.getText());
+        d.addProperty("estimatedHours",h);d.addProperty("deadline",dl.getText());
+        if(members!=null&&members.getSelectedItem() instanceof Group g)d.addProperty("assigneeId",g.id);
+        request("SUBTASK_CREATE",d,ok->{JOptionPane.showMessageDialog(this,"Đã thêm công đoạn con.");open(Page.TASK);});
+    }
+
+    private void openExtendDialog(long taskId){
+        var dl=new JTextField(value(selectedTask,"deadline"),18);var reason=new JTextField(20);
+        var p=new JPanel(new GridLayout(0,2,6,6));
+        p.add(new JLabel("Hạn mới (yyyy-MM-dd HH:mm:ss):"));p.add(dl);p.add(new JLabel("Lý do gia hạn:"));p.add(reason);
+        if(JOptionPane.showConfirmDialog(this,p,"Gia hạn công việc",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+        var d=new JsonObject();d.addProperty("taskId",taskId);d.addProperty("newDeadline",dl.getText());d.addProperty("reason",reason.getText());
+        request("TASK_EXTEND",d,ok->{JOptionPane.showMessageDialog(this,"Đã gia hạn.");open(Page.TASKS);});
+    }
+
+    private void openBudgetDialog(long taskId){
+        var hrs=new JTextField(value(selectedTask,"estimated_hours"),10);var reason=new JTextField(20);
+        var p=new JPanel(new GridLayout(0,2,6,6));
+        p.add(new JLabel("Ngân sách giờ mới:"));p.add(hrs);p.add(new JLabel("Lý do tăng:"));p.add(reason);
+        if(JOptionPane.showConfirmDialog(this,p,"Tăng ngân sách giờ (QT-04)",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+        double h;try{h=Double.parseDouble(hrs.getText().trim());}catch(NumberFormatException ex){JOptionPane.showMessageDialog(this,"Giờ không hợp lệ.");return;}
+        var d=new JsonObject();d.addProperty("taskId",taskId);d.addProperty("newHours",h);d.addProperty("reason",reason.getText());
+        request("TASK_BUDGET_INCREASE",d,ok->{JOptionPane.showMessageDialog(this,"Đã tăng ngân sách giờ.");open(Page.TASKS);});
+    }
+
+    private void openCancelDialog(long taskId){
+        String reason=JOptionPane.showInputDialog(this,"Nhập lý do hủy (sẽ hủy cả các việc con còn mở):");
+        if(reason==null||reason.isBlank())return;
+        var d=new JsonObject();d.addProperty("taskId",taskId);d.addProperty("reason",reason.trim());
+        request("TASK_CANCEL",d,ok->{JOptionPane.showMessageDialog(this,"Đã hủy công việc.");open(Page.TASKS);});
+    }
+
+    private void openReopenDialog(long taskId){
+        var dl=new JTextField(java.time.LocalDate.now().plusDays(3)+" 23:59:00",18);var reason=new JTextField(20);
+        var p=new JPanel(new GridLayout(0,2,6,6));
+        p.add(new JLabel("Hạn vòng mới (yyyy-MM-dd HH:mm:ss):"));p.add(dl);p.add(new JLabel("Lý do mở lại:"));p.add(reason);
+        if(JOptionPane.showConfirmDialog(this,p,"Mở lại công việc (QT-03)",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+        var d=new JsonObject();d.addProperty("taskId",taskId);d.addProperty("newDeadline",dl.getText());d.addProperty("reason",reason.getText());
+        request("TASK_REOPEN",d,ok->{JOptionPane.showMessageDialog(this,"Đã mở lại công việc.");open(Page.TASKS);});
     }
     private void showProfile(){
         var tabs=AccountView.tabs();var panel=card();

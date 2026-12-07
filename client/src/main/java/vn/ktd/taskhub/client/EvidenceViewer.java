@@ -47,7 +47,7 @@ final class EvidenceViewer {
 
     private void read(JsonObject args, ByteArrayOutputStream buffer, String name, Path destination) {
         args.addProperty("offset", buffer.size());
-        api.send("EVIDENCE_DOWNLOAD", args, reply -> {
+        api.send("EVIDENCE_DOWNLOAD_CHUNK", args, reply -> {
             byte[] chunk = Base64.getDecoder().decode(reply.get("content").getAsString());
             long size = reply.get("size").getAsLong();
             if (chunk.length == 0 || size > TaskRules.MAX_EVIDENCE_FILE_BYTES || buffer.size() + chunk.length > size) {
