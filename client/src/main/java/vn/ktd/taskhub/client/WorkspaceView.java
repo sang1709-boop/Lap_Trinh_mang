@@ -521,18 +521,28 @@ final class WorkspaceView extends JPanel {
         var stagePanel = new PersonalStagePanel(this::request, stageArgs, value(selectedTask,"deadline"),
                 value(selectedTask,"owner").equals(Long.toString(userId))
                         && java.util.Set.of("not_started","in_progress").contains(value(selectedTask,"task_status")));
+        stagePanel.onOpenStage(stage -> { selectedTask = stage; open(Page.TASK); });
         sections.addTab("Công đoạn",stagePanel);
         var evidence=new TeamPanel.Grid(new String[]{"version_no","file_name","submitted_at","review_status","review_reason"},"Phiên bản","Tệp","Thời gian nộp","Trạng thái","Lý do");
         var history=new TeamPanel.Grid(new String[]{"changed_at","full_name","new_status"},"Thời điểm","Người cập nhật","Trạng thái");
-        var evidencePanel = new JPanel(new BorderLayout());
+        var evidencePanel = new JPanel(new BorderLayout(0, 6));
+        var quickOpenBar = actions();
         var evidenceActions = actions();
         var fileArgs = groupArgs();
         fileArgs.add("taskId", selectedTask.get("task_id"));
         var viewer = new EvidenceViewer(this, this::request, fileArgs);
-        Runnable openFile = () -> viewer.select(evidence.selected(), true);
+        var latest=new JsonObject[1];
+        Runnable openFile = () -> {
+            var target = evidence.selected() != null ? evidence.selected() : latest[0];
+            viewer.select(target, true);
+        };
         evidence.onOpen(openFile);
-        evidenceActions.add(button("Mở tệp", openFile));
-        evidenceActions.add(button("Tải xuống", () -> viewer.select(evidence.selected(), false)));
+        evidenceActions.add(primary("Mở tệp", openFile));
+        evidenceActions.add(button("Tải xuống", () -> {
+            var target = evidence.selected() != null ? evidence.selected() : latest[0];
+            viewer.select(target, false);
+        }));
+        evidencePanel.add(quickOpenBar, BorderLayout.NORTH);
         evidencePanel.add(evidence);
         evidencePanel.add(evidenceActions, BorderLayout.SOUTH);
         sections.addTab("Minh chứng",evidencePanel);sections.addTab("Lịch sử",history);
@@ -575,7 +585,6 @@ final class WorkspaceView extends JPanel {
         boolean mine=value(selectedTask,"owner").equals(Long.toString(userId));
         boolean leaf=value(selectedTask,"task_type").equals("simple");
         boolean leader=current().leader;
-        var latest=new JsonObject[1];
         var startBtn=primary("Bắt đầu",()->changeStatus(taskId,"in_progress"));
         var finishBtn=primary("Hoàn thành",()->changeStatus(taskId,"completed"));
         var submitBtn=primary("Nộp minh chứng",()->chooseAndSubmitEvidence(taskId));
@@ -620,12 +629,36 @@ final class WorkspaceView extends JPanel {
             stagePanel.load(r.getAsJsonArray("stages"), r.getAsJsonArray("personalStages"));
             history.showRows(r.getAsJsonArray("history"));evidence.showRows(r.getAsJsonArray("evidence"));
             var evRows=r.getAsJsonArray("evidence");
+            quickOpenBar.removeAll();
             if(evRows.size()>0&&evRows.get(0).getAsJsonObject().has("submission_id")){
                 latest[0]=evRows.get(0).getAsJsonObject();
+                long latestSubId=latest[0].get("submission_id").getAsLong();
+                var latestFiles=new java.util.ArrayList<JsonObject>();
+                for(var el:evRows){
+                    var row=el.getAsJsonObject();
+                    if(row.has("submission_id")&&row.get("submission_id").getAsLong()==latestSubId
+                            &&row.has("slot_no")&&!row.get("slot_no").isJsonNull()){
+                        latestFiles.add(row);
+                    }
+                }
+                if(!latestFiles.isEmpty()){
+                    quickOpenBar.add(heading("Bản mới nhất (v"+value(latest[0],"version_no")+"):",13));
+                    for(var fileRow:latestFiles){
+                        String rawName=value(fileRow,"file_name").replace((char)92,'/');
+                        String shortName=rawName.substring(rawName.lastIndexOf('/')+1);
+                        quickOpenBar.add(button("Mở: "+shortName,()->viewer.select(fileRow,true)));
+                    }
+                    if(latestFiles.size()>1){
+                        quickOpenBar.add(primary("Mở tất cả ("+latestFiles.size()+")",()->{
+                            for(var fileRow:latestFiles)viewer.select(fileRow,true);
+                        }));
+                    }
+                }
                 boolean pending=value(latest[0],"review_status").equals("pending");
                 boolean open=leader&&taskStatus.equals("in_progress")&&pending;
                 approveBtn.setEnabled(open);returnBtn.setEnabled(open);
             }
+            quickOpenBar.revalidate();quickOpenBar.repaint();
             description.setText(r.get("description").isJsonNull()?"Chưa có mô tả.":value(r,"description"));
             showComments.accept(r.getAsJsonArray("comments"));
         });
