@@ -24,7 +24,7 @@ final class WorkspaceView extends JPanel {
     private final JPanel header=new JPanel(new BorderLayout());
     private final JPanel main=new JPanel(new BorderLayout(0,18));
     private final JPanel content=new JPanel(new BorderLayout(0,14));
-    private final JPanel nav=new JPanel(new FlowLayout(FlowLayout.LEADING,3,0));
+    private final JPanel nav=new JPanel(new GridLayout(0,1,0,Theme.SPACE_4));
     private final JComboBox<Group> groups=new JComboBox<>();
     private final JButton bell=new JButton();
     private final JLabel unreadBadge=AccountView.label("",12,Font.BOLD,new Color(0xA3231B));
@@ -36,7 +36,10 @@ final class WorkspaceView extends JPanel {
     private boolean updatingGroups;
     private final JPanel statusBar=actions();
     private final JLabel context=heading("",13);
-    private final JLabel[] alerts=new JLabel[3];
+    private final JButton[] alerts=new JButton[3];
+    private final JTextField taskSearch=new JTextField();
+    private int initialDeadline;
+    private Runnable taskFilter;
     private final JPanel alertPills=actions();
     private long headerGroup=-1;
     private final JComponent accountForm;
@@ -56,24 +59,19 @@ final class WorkspaceView extends JPanel {
         AccountView.styleComboBox(groups);
         header.setBackground(Color.WHITE);nav.setOpaque(false);groups.setPrototypeDisplayValue(new Group(0,"Chọn nhóm làm việc      ",false,0));
         header.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,0,1,0,AccountView.LINE),BorderFactory.createEmptyBorder(12,20,12,20)));
-        var logo=AccountView.label("KTD Task Hub   ",19,Font.BOLD,AccountView.INK);
-        var brand=actions();var mark=AccountView.rounded(AccountView.BLUE,AccountView.BLUE,9);
-        var tick=new JLabel("✓");tick.setFont(new Font("Segoe UI Symbol",Font.BOLD,18));tick.setForeground(Color.WHITE);mark.add(tick);
-        mark.setPreferredSize(new Dimension(34,34));brand.add(mark);brand.add(logo);header.add(brand,BorderLayout.WEST);
-        var navScroll=scroll(nav);navScroll.getViewport().setBackground(Color.WHITE);
-        navScroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER);
-        header.add(navScroll,BorderLayout.SOUTH);
-        header.addComponentListener(new java.awt.event.ComponentAdapter(){
-            @Override public void componentResized(java.awt.event.ComponentEvent e){
-                var layout=(BorderLayout)header.getLayout();
-                int required=brand.getPreferredSize().width+nav.getPreferredSize().width+
-                        layout.getLayoutComponent(BorderLayout.EAST).getPreferredSize().width+52;
-                String position=header.getWidth()>=required?BorderLayout.CENTER:BorderLayout.SOUTH;
-                if(!position.equals(layout.getConstraints(navScroll))){
-                    header.remove(navScroll);header.add(navScroll,position);header.revalidate();
-                }
-            }
-        });
+        var sidebar=new JPanel(new BorderLayout(0,Theme.SPACE_24));
+        sidebar.setBorder(BorderFactory.createEmptyBorder(24,12,24,12));
+        sidebar.setBackground(Theme.INK);
+        var logo=AccountView.label("KTD Task Hub",18,Font.BOLD,Theme.SURFACE);
+        sidebar.add(logo,BorderLayout.NORTH);
+        var rail=new JPanel(new BorderLayout());
+        rail.setOpaque(false);rail.add(nav,BorderLayout.NORTH);
+        sidebar.add(rail);add(sidebar,BorderLayout.WEST);
+        taskSearch.putClientProperty("JTextField.placeholderText","Tìm công việc theo tên hoặc mã…");
+        taskSearch.getAccessibleContext().setAccessibleName("Tìm công việc theo tên hoặc mã");
+        taskSearch.addActionListener(e->{if(page!=Page.TASKS)open(Page.TASKS);});
+        AccountView.onChange(taskSearch,()->{if(taskFilter!=null)taskFilter.run();});
+        header.add(taskSearch,BorderLayout.CENTER);
         AccountView.buttonSecondary(bell);
         bell.setIcon(new Icon(){
             public int getIconWidth(){return 20;}
@@ -113,33 +111,44 @@ final class WorkspaceView extends JPanel {
             });
             accountMenu.add(option);
         }
-        profileButton=new JButton(name);
-        AccountView.buttonSecondary(profileButton);
-        profileButton.putClientProperty("html.disable",true);
-        profileButton.setToolTipText("Menu tài khoản");
+        profileButton=new JButton();
+        profileButton.setBorder(BorderFactory.createEmptyBorder(2,2,2,2));
+        profileButton.setContentAreaFilled(false);
+        profileButton.setLayout(new BorderLayout());
+        updateAvatar();
         profileButton.addActionListener(e->accountMenu.show(profileButton,0,profileButton.getHeight()));
-        var identity=actions();identity.add(AccountView.avatar(name,32));identity.add(profileButton);
-        sessionActions.add(identity);
+        sessionActions.add(profileButton);
         header.add(sessionActions,BorderLayout.EAST);
         badge(login.get("unreadCount").getAsInt());
         inbox=new InboxPanel(api,this::badge);
         main.setBackground(AccountView.CANVAS);
         main.setBorder(BorderFactory.createEmptyBorder(28,32,56,32));
         content.setOpaque(false);main.add(content);
-        var chrome=new JPanel(new BorderLayout());chrome.add(header,BorderLayout.NORTH);
-        statusBar.setOpaque(true);statusBar.setBackground(new Color(0xF7F8FB));
-        statusBar.setBorder(BorderFactory.createEmptyBorder(8,32,8,32));statusBar.add(context);
-        Color[] bg={new Color(0xE3F5EA),new Color(0xFFF1CC),new Color(0xFDE5E3)};
-        Color[] fg={new Color(0x13693A),new Color(0x7A4B00),new Color(0xA3231B)};
-        for(int i=0;i<3;i++){var pill=AccountView.rounded(bg[i],bg[i],18);
-            pill.setBorder(BorderFactory.createEmptyBorder(5,12,5,12));
-            alerts[i]=AccountView.label("",13,Font.BOLD,fg[i]);pill.add(alerts[i]);alertPills.add(pill);}
+        statusBar.add(context);
+        Color[] bg={Theme.OK_BG,Theme.WARN_BG,Theme.BAD_BG};
+        Color[] fg={Theme.OK,Theme.WARN,Theme.BAD};
+        for(int i=0;i<alerts.length;i++){
+            int deadline=i+1;
+            alerts[i]=button("",()->{
+                initialDeadline=deadline;
+                taskSearch.setText("");
+                open(Page.TASKS);
+            });
+            Theme.button(alerts[i],bg[i],fg[i]);
+            alertPills.add(alerts[i]);
+        }
         statusBar.add(alertPills);
-        chrome.add(statusBar);add(chrome,BorderLayout.NORTH);
+        var workspace=new JPanel(new BorderLayout());
+        workspace.add(header,BorderLayout.NORTH);add(workspace);
         var center=new JPanel(null){
             @Override public void doLayout(){int w=Math.min(getWidth(),1280);main.setBounds((getWidth()-w)/2,0,w,getHeight());}
-        };center.setBackground(AccountView.CANVAS);center.add(main);add(center);
+        };center.setBackground(AccountView.CANVAS);center.add(main);workspace.add(center);
         open(Page.HOME);
+    }
+    private void updateAvatar(){
+        profileButton.removeAll();profileButton.add(Theme.avatar(name,32));
+        profileButton.setToolTipText("Menu tài khoản · "+name);
+        profileButton.getAccessibleContext().setAccessibleName(profileButton.getToolTipText());
     }
     private static Group group(JsonObject row){
         return new Group(row.get("group_id").getAsLong(),value(row,"name"),"leader".equals(value(row,"member_role")),row.has("member_count")?row.get("member_count").getAsInt():1);
@@ -227,13 +236,14 @@ final class WorkspaceView extends JPanel {
         request("EVIDENCE_REVIEW",d,ok->{JOptionPane.showMessageDialog(this,"Đã ghi nhận kết quả duyệt.");open(Page.TASKS);});
     }
     private void open(Page next){
-        page=next;visit++;
+        taskFilter=null;page=next;visit++;
         nav.removeAll();
-        for(Page item:new Page[]{Page.HOME,Page.TASKS,Page.CHAT,Page.GROUPS}){
+        for(Page item:new Page[]{Page.HOME,Page.TASKS,Page.GROUPS,Page.CHAT,Page.PROFILE}){
             boolean active=item==next || item==Page.GROUPS&&next==Page.GROUP || item==Page.TASKS&&(next==Page.TASK||next==Page.WORKLOAD) || item==Page.PROFILE&&next==Page.ACCOUNT;
             var b=new JButton(item==Page.GROUPS?"Nhóm":item.title);
             b.putClientProperty("html.disable",true);
-            AccountView.navButton(b,active);
+            Theme.button(b,active?Theme.BLUE:Theme.INK,Theme.SURFACE);
+            b.setHorizontalAlignment(SwingConstants.LEADING);
             b.addActionListener(e->open(item));nav.add(b);
         }
         main.removeAll();content.removeAll();
@@ -267,6 +277,7 @@ final class WorkspaceView extends JPanel {
             case WORKLOAD -> active==null?"":active.name+"   ·   "+(active.leader?"Trưởng nhóm":"Thành viên");
             default -> next.title;
         },14,Font.PLAIN,AccountView.MUTED);titles.add(subtitle);
+        if(next==Page.HOME && active!=null)top.add(statusBar,BorderLayout.SOUTH);
         if(next==Page.PROFILE){profileMeta=subtitle;var identity=actions();identity.add(AccountView.avatar(name,60));identity.add(titles);top.add(identity);}
         else top.add(titles);
         boolean scoped=switch(next){case HOME,GROUP,TASKS,TASK,CHAT,WORKLOAD->true;default->false;};
@@ -433,9 +444,9 @@ final class WorkspaceView extends JPanel {
     }
     private void showTasks(){
         var panel=new JPanel(new BorderLayout(0,14));panel.setOpaque(false);
-        var filters=card();var query=new JTextField(24);AccountView.input(query);query.getAccessibleContext().setAccessibleName("Tìm theo tên hoặc mã task");
+        var filters=card();var query=taskSearch;
         var mine=new JCheckBox("Chỉ task của tôi");mine.setOpaque(false);
-        var search=new JPanel(new BorderLayout(10,0));search.setOpaque(false);search.add(new JLabel("Tìm theo tên hoặc mã task"),BorderLayout.WEST);search.add(query);
+        var search=new JPanel(new BorderLayout(10,0));search.setOpaque(false);
         var commands=actions();commands.add(mine);search.add(commands,BorderLayout.EAST);filters.add(search,BorderLayout.NORTH);
         var grid=new TeamPanel.Grid(new String[]{"title","priorityLabel","task_status","full_name","deadline","limitLabel","progressLabel"},
                 "Task","Ưu tiên","Trạng thái","Người nhận","Hạn chót","Cảnh báo","Tiến độ");
@@ -450,7 +461,7 @@ final class WorkspaceView extends JPanel {
         String[][] labels={{"Tất cả","Chưa thực hiện","Đang thực hiện","Hoàn thành","Đã hủy"},{"Tất cả","Cao","Trung bình","Thấp"},{"Tất cả","Đơn giản","Nhiều giai đoạn"},{"Tất cả","An toàn","Sắp hạn","Quá hạn"}};
         String[][] codes={{"","not_started","in_progress","completed","cancelled"},{"","high","medium","low"},{"","simple","multi_stage"},{"","safe","warning","overdue"}};
         String[] keys={"task_status","priority","task_type","threshold"},captions={"Trạng thái","Ưu tiên","Loại","Hạn chót"};
-        int[] selected={0,0,0,0};var all=new JsonArray();
+        int[] selected={0,0,0,initialDeadline};initialDeadline=0;var all=new JsonArray();
         Runnable apply=()->{
             var visible=new JsonArray();String term=query.getText().trim().toLowerCase(java.util.Locale.ROOT);
             for(var entry:all){
@@ -468,7 +479,7 @@ final class WorkspaceView extends JPanel {
             }
             board.revalidate();board.repaint();
         };
-        var chips=new JPanel(new GridLayout(0,getWidth()>=1100?2:1,8,3));chips.setOpaque(false);
+        var chips=new JPanel(new GridLayout(0,main.getWidth()>=1100?2:1,8,3));chips.setOpaque(false);
         var resets=new java.util.ArrayList<Runnable>();
         for(int i=0;i<keys.length;i++){
             final int axis=i;var line=new JPanel(new FlowLayout(FlowLayout.LEADING,3,2));line.setOpaque(false);line.add(new JLabel(captions[i]));
@@ -484,7 +495,7 @@ final class WorkspaceView extends JPanel {
             paint.run();chips.add(line);resets.add(()->{selected[axis]=0;paint.run();});
         }
         commands.add(button("Xóa bộ lọc",()->{query.setText("");mine.setSelected(false);resets.forEach(Runnable::run);apply.run();}));
-        AccountView.onChange(query,apply);mine.addActionListener(e->apply.run());filters.add(chips);
+        taskFilter=apply;mine.addActionListener(e->apply.run());filters.add(chips);
         panel.add(filters,BorderLayout.NORTH);content.add(panel);
         if(current()==null){apply.run();return;}
         request("TASK_LIST",groupArgs(),r->{for(var entry:r.getAsJsonArray("tasks")){
@@ -726,7 +737,7 @@ final class WorkspaceView extends JPanel {
             try{vn.ktd.taskhub.shared.dto.AccountRules.birthDate(birth.getText().strip());}
             catch(IllegalArgumentException ex){JOptionPane.showMessageDialog(this,"Nhập ngày sinh theo dạng dd/MM/yyyy, đủ 16 tuổi.");return;}
             var d=new JsonObject();d.addProperty("fullName",full.getText().trim());d.addProperty("birthDate",birth.getText().trim());
-            request("PROFILE_UPDATE",d,r->{name=value(r.getAsJsonObject("profile"),"full_name");profileButton.setText(name);profileButton.setToolTipText(name);open(Page.PROFILE);
+            request("PROFILE_UPDATE",d,r->{name=value(r.getAsJsonObject("profile"),"full_name");updateAvatar();open(Page.PROFILE);
                 JOptionPane.showMessageDialog(this,"Đã lưu thay đổi.");});
         });
         save.setEnabled(false);line.add(save);panel.add(line,BorderLayout.SOUTH);
