@@ -338,8 +338,8 @@ public final class AccountView {
         JPanel brand = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         brand.setOpaque(false);
         JPanel mark = rounded(BLUE, BLUE, 12);
-        var check = label("✓", 22, Font.BOLD, Color.WHITE);
-        check.setFont(new Font("Segoe UI Symbol", Font.PLAIN, 22));
+        mark.setLayout(new GridBagLayout());
+        var check = new JLabel(new com.formdev.flatlaf.extras.FlatSVGIcon("icons/check.svg"));
         mark.add(check);
         mark.setPreferredSize(new Dimension(38, 38));
         brand.add(mark);
