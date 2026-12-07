@@ -78,10 +78,10 @@ public final class Theme {
 
     public static JPanel statusPill(String text) {
         Color[] colors = switch (text) {
-            case "Hoàn thành", "Đạt", "An toàn", "Xanh" -> new Color[]{OK_BG, OK};
+            case "Thấp", "Hoàn thành", "Đạt", "An toàn", "Xanh" -> new Color[]{OK_BG, OK};
             case "Đang thực hiện" -> new Color[]{PRIMARY_SOFT, PRIMARY_DARK};
-            case "Quá hạn", "Đỏ" -> new Color[]{BAD_BG, BAD};
-            case "Sắp hạn", "Vàng", "Chờ chấm" -> new Color[]{WARN_BG, WARN};
+            case "Cao", "Quá hạn", "Đỏ" -> new Color[]{BAD_BG, BAD};
+            case "Trung bình", "Sắp hạn", "Vàng", "Chờ chấm" -> new Color[]{WARN_BG, WARN};
             default -> new Color[]{SUBTLE, INK2};
         };
         return pill(text, colors[0], colors[1]);

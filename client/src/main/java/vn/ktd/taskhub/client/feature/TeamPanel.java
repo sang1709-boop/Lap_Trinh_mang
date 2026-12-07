@@ -1,6 +1,7 @@
 package vn.ktd.taskhub.client.feature;
 
 import com.google.gson.*;
+import vn.ktd.taskhub.client.Theme;
 import javax.swing.*;
 import javax.swing.table.*;
 import java.awt.*;
@@ -16,7 +17,7 @@ public abstract class TeamPanel extends JPanel {
     protected final boolean leader;
     protected TeamPanel(Caller caller,long group,boolean leader) {
         super(new BorderLayout(8,8)); this.caller=caller;this.group=group;this.leader=leader;
-        setBackground(new Color(0xF4F6FA));
+        setBackground(Theme.CANVAS);
         setBorder(BorderFactory.createEmptyBorder(14,16,14,16));
     }
     protected JsonObject input() {var d=new JsonObject();d.addProperty("groupId",group);return d;}
@@ -52,6 +53,7 @@ public abstract class TeamPanel extends JPanel {
     }
 
     public static final class Grid extends JScrollPane {
+        private int hoverRow = -1;
         private final JTable table=new JTable();
         private final String[] keys;
         private final DefaultTableModel model;
@@ -62,38 +64,29 @@ public abstract class TeamPanel extends JPanel {
             table.setModel(model);table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
             vn.ktd.taskhub.client.AccountView.styleTable(table);
             setViewportView(table);
+            var hover = new MouseAdapter() {
+                private void update(int row) {
+                    if (row != hoverRow) { hoverRow = row; table.repaint(); }
+                }
+                public void mouseMoved(MouseEvent e) { update(table.rowAtPoint(e.getPoint())); }
+                public void mouseExited(MouseEvent e) { update(-1); }
+            };
+            table.addMouseMotionListener(hover);
+            table.addMouseListener(hover);
             table.setDefaultRenderer(Object.class,new DefaultTableCellRenderer(){
                 public Component getTableCellRendererComponent(JTable t,Object v,boolean selected,boolean focus,int r,int c){
                     var cell=super.getTableCellRendererComponent(t,v,selected,focus,r,c);
                     ((JComponent)cell).setBorder(BorderFactory.createEmptyBorder(0,8,0,8));
                     if(!selected){
-                        cell.setBackground(t.getBackground());
-                        boolean status=switch(String.valueOf(v)){
-                            case "Xanh","An toàn","Vàng","Sắp hạn","Đỏ","Quá hạn",
-                                 "Hoàn thành","Đạt","Đang thực hiện","Chờ chấm" -> true;
-                            default -> false;};
-                        cell.setForeground(switch(String.valueOf(v)){
-                            case "Xanh","An toàn","Hoàn thành","Đạt" -> new Color(0x13693A);
-                            case "Vàng","Sắp hạn","Chờ chấm" -> new Color(0x7A4B00);
-                            case "Đỏ","Quá hạn" -> new Color(0xA3231B);
-                            case "Đang thực hiện" -> new Color(0x1B2F94);
-                            default -> new Color(0x141B2D);});
-                        cell.setFont(cell.getFont().deriveFont(status?Font.BOLD:Font.PLAIN));
-                        if(status && !focus){
-                            var fill=switch(String.valueOf(v)){
-                                case "Xanh","An toàn","Hoàn thành","Đạt" -> new Color(0xE3F5EA);
-                                case "Vàng","Sắp hạn","Chờ chấm" -> new Color(0xFFF1CC);
-                                case "Đỏ","Quá hạn" -> new Color(0xFDE5E3);
-                                default -> new Color(0xE8EDFD);
-                            };
-                            var badge=vn.ktd.taskhub.client.AccountView.rounded(fill,fill,16);
-                            badge.setLayout(new BorderLayout());
-                            badge.setBorder(BorderFactory.createEmptyBorder(2,8,2,8));
-                            var caption=new JLabel(String.valueOf(v));
-                            caption.setForeground(cell.getForeground());caption.setFont(cell.getFont());badge.add(caption);
-                            var wrap=new JPanel(new GridBagLayout());wrap.setBackground(t.getBackground());
-                            var place=new GridBagConstraints();place.weightx=1;place.anchor=GridBagConstraints.WEST;
-                            place.insets=new Insets(0,6,0,0);wrap.add(badge,place);return wrap;
+                        cell.setBackground(r == hoverRow ? Theme.SOFT : Theme.SURFACE);
+                        cell.setForeground(Theme.INK);
+                        String key = keys[t.convertColumnIndexToModel(c)];
+                        if (!focus && (key.equals("priorityLabel") || key.equals("priority") ||
+                                key.equals("task_status") || key.equals("limitLabel") || key.equals("color"))) {
+                            var wrap = new JPanel(new FlowLayout(FlowLayout.LEADING, Theme.SPACE_8, 6));
+                            wrap.setBackground(cell.getBackground());
+                            wrap.add(Theme.statusPill(String.valueOf(v)));
+                            return wrap;
                         }
                     }
                     return cell;
