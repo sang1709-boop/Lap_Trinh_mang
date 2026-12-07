@@ -31,6 +31,7 @@ public final class WorkloadPanel extends TeamPanel {
         preview.setForeground(Theme.INK2);
         preview.setFont(preview.getFont().deriveFont(Font.PLAIN,14f));
         setBorder(null);
+        var body=new JPanel(new BorderLayout(8,8));body.setOpaque(false);
         var settings=AccountView.card();
         var settingsTitle=new JLabel("Kỳ làm việc và quỹ giờ");
         settingsTitle.setFont(settingsTitle.getFont().deriveFont(Font.BOLD,17f));
@@ -39,7 +40,7 @@ public final class WorkloadPanel extends TeamPanel {
                 line("Quỹ giờ của tôi",capacity,button("Lưu quỹ giờ",()->{
                     var d=base();d.addProperty("hours",capacity.getText());caller.send("CAPACITY_SAVE",d,r->refresh());
                 }))),BorderLayout.CENTER);
-        add(settings,BorderLayout.NORTH);
+        body.add(settings,BorderLayout.NORTH);
         var tabs=vn.ktd.taskhub.client.AccountView.tabs();tabs.addTab("Mức tải",loads);
         if(leader) {
             var balances=new JPanel(new BorderLayout());balances.add(moves);
@@ -61,9 +62,19 @@ public final class WorkloadPanel extends TeamPanel {
                         candidates.showRows(r.getAsJsonArray("candidates"));tabs.setSelectedComponent(ranked);
                     })),button("Mô phỏng",this::simulate),confirm,button("Bỏ bản nháp",this::clear)),
                     line(preview)),BorderLayout.CENTER);
-            add(assignment,BorderLayout.SOUTH);
+            body.add(assignment,BorderLayout.SOUTH);
         }
-        var results=AccountView.card();results.add(tabs);add(results);confirm.setEnabled(false);refresh();
+        var results=AccountView.card();results.add(tabs);
+        // Size the results from the actual header, rows, tabs and action buttons.
+        for (Grid grid : new Grid[]{loads, moves, candidates}) {
+            JTable table = (JTable) grid.getViewport().getView();
+            table.setPreferredScrollableViewportSize(new Dimension(600, 4 * table.getRowHeight()));
+        }
+        body.add(results);
+        var scroll=new JScrollPane(body,ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(null);scroll.setOpaque(false);scroll.getViewport().setOpaque(false);
+        scroll.getVerticalScrollBar().setUnitIncrement(18);
+        add(scroll);confirm.setEnabled(false);refresh();
     }
     private JsonObject base(){var d=input();d.addProperty("period",period.getSelectedIndex()==0?"week":"month");d.addProperty("date",date.getText());return d;}
     private JsonObject draft(){
