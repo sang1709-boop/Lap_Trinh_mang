@@ -1,0 +1,94 @@
+package vn.ktd.taskhub.client;
+
+public final class UserErrors {
+    private UserErrors() {}
+
+    public static String message(String code) {
+        return switch (code) {
+            case "FORBIDDEN" -> "Bạn không có quyền thực hiện thao tác này trong nhóm.";
+            case "BAD_REQUEST" -> "Kiểm tra các trường bắt buộc và định dạng ghi trên biểu mẫu rồi gửi lại.";
+            case "INVALID_ASSIGNEE" -> "Người nhận phải là thành viên đang hoạt động trong nhóm.";
+            case "TASK_CHANGED" -> "Công việc đã thay đổi. Tải lại mức tải và mô phỏng lại.";
+            case "STAGE_PARENT_CLOSED" -> "Công việc đã đóng, không thể thay đổi công đoạn.";
+            case "STAGE_CHANGED" -> "Công đoạn đã thay đổi. Mở lại chi tiết công việc để cập nhật.";
+            case "STAGE_TITLE_INVALID" -> "Tên công đoạn phải có từ 1 đến 100 ký tự.";
+            case "STAGE_DEADLINE_INVALID" -> "Hạn công đoạn phải từ hiện tại đến hạn chót của công việc.";
+            case "HISTORY_INCOMPLETE" -> "Thiếu lịch sử công việc để chốt số liệu cho kỳ này.";
+            case "NOTIFICATION_NOT_FOUND" -> "Không tìm thấy thông báo trong hộp của bạn.";
+            case "GROUP_UNAVAILABLE" -> "Kiểm tra lại mã mời và trạng thái tham gia nhóm.";
+            case "INVITATION_CLOSED" -> "Lời mời hoặc yêu cầu này đã đóng. Mở lại trang nhóm để cập nhật.";
+            case "INVITATION_PENDING" -> "Người này đã có lời mời đang chờ phản hồi.";
+            case "USER_NOT_FOUND" -> "Không tìm thấy tài khoản có email hoặc MSSV này.";
+            case "GROUP_RESPONSIBILITY" -> "Hãy bàn giao vai trò trưởng nhóm hoặc công việc đang giữ trước khi rời nhóm.";
+            case "SLOT_OVERLAP" -> "Ô này trùng một khung giờ đã có trong lịch.";
+            case "PERMISSION_DENIED" -> "Bạn không có quyền thực hiện thao tác này.";
+            case "TASK_NOT_IN_PROGRESS" -> "Công việc phải ở trạng thái Đang thực hiện. Hãy bấm Bắt đầu trước.";
+            case "INVALID_STATUS_TRANSITION" -> "Mở lại chi tiết để xem trạng thái mới nhất. Chỉ bấm Hoàn thành sau khi đã bắt đầu công việc.";
+            case "BUDGET_EXCEEDED" -> "Tổng số giờ dự kiến của các việc con vượt số giờ của việc cha. Hãy giảm số giờ vừa nhập hoặc nhờ trưởng nhóm tăng giờ cho việc cha.";
+            case "MULTI_STAGE_NEEDS_SUBTASKS" -> "Công việc nhiều giai đoạn cần ít nhất một việc con. Bấm + Chia nhỏ, lưu việc con rồi bấm Bắt đầu.";
+            case "CHILDREN_NOT_COMPLETED" -> "Vẫn còn việc con chưa xong. Mở tab Công đoạn để kiểm tra và hoàn thành các việc con trước.";
+            case "NO_ACTIVE_CHILDREN_TO_COMPLETE" -> "Cần ít nhất một việc con đã hoàn thành để đóng công việc này. Kiểm tra lại danh sách công đoạn.";
+            case "HOURS_BELOW_CHILDREN" -> "Số giờ của việc cha phải đủ cho các việc con. Hãy nhập số giờ ít nhất bằng tổng giờ của các việc con.";
+            case "NEW_HOURS_MUST_EXCEED_OLD" -> "Khi tăng giờ, hãy nhập tổng số giờ mới lớn hơn số giờ hiện tại.";
+            case "SUBTASK_DEADLINE_EXCEEDS_PARENT","DEADLINE_EXCEEDS_PARENT" -> "Hạn của việc con vượt hạn việc cha. Chọn hạn sớm hơn hoặc bằng hạn của việc cha.";
+            case "DEADLINE_BEFORE_CHILD" -> "Có việc con kết thúc sau hạn vừa nhập. Hãy chọn hạn việc cha đủ muộn cho các việc con.";
+            case "NEW_DEADLINE_MUST_BE_AFTER_OLD" -> "Để gia hạn, hãy chọn thời điểm muộn hơn hạn hiện tại.";
+            case "DEADLINE_IN_PAST" -> "Hạn vừa nhập đã qua. Hãy chọn một thời điểm trong tương lai.";
+            case "INVALID_DEADLINE","INVALID_DEADLINE_RANGE" -> "Kiểm tra lại ngày và giờ theo định dạng ghi trên biểu mẫu.";
+            case "INVALID_ESTIMATED_HOURS" -> "Hãy nhập số giờ dự kiến hợp lệ, lớn hơn 0.";
+            case "REASON_REQUIRED","CANCEL_REASON_REQUIRED" -> "Hãy nhập lý do rồi xác nhận lại.";
+            case "TASK_UNASSIGNED","REPLACEMENT_ASSIGNEE_REQUIRED" -> "Hãy chọn người phụ trách đang hoạt động trong nhóm rồi thử lại.";
+            case "ASSIGNEE_NOT_IN_GROUP","ASSIGNEE_BLOCKED","SAME_ASSIGNEE" -> "Hãy chọn một thành viên khác đang hoạt động trong nhóm để nhận việc.";
+            case "ANCESTOR_CLOSED","ANCESTOR_CANCELLED","ANCESTOR_DELETED","PARENT_TASK_CLOSED" -> "Việc cha đã đóng, bị hủy hoặc bị xóa. Kiểm tra trạng thái việc cha trước khi thay đổi công đoạn.";
+            case "TASK_ALREADY_STARTED","SUBTREE_HAS_ACTIVE_OR_COMPLETED" -> "Công việc hoặc một công đoạn đã bắt đầu. Kiểm tra lại trạng thái trong tab Công đoạn.";
+            case "TASK_NOT_COMPLETED" -> "Chỉ có thể mở lại công việc đã hoàn thành. Hãy kiểm tra trạng thái hiện tại.";
+            case "TASK_NOT_FOUND","TASK_CLOSED","TASK_ALREADY_CLOSED","TASK_LOCKED" -> "Công việc không còn khả dụng cho thao tác này. Mở lại danh sách công việc để kiểm tra.";
+            case "EVIDENCE_UNAVAILABLE" -> "Không đọc được tệp minh chứng từ máy chủ.";
+            case "EVIDENCE_NOT_APPROVED" -> "Minh chứng mới nhất chưa được trưởng nhóm duyệt Đạt.";
+            case "INVALID_EVIDENCE_FILES" -> "Tệp minh chứng không hợp lệ (1–5 tệp, pdf/docx/xlsx/pptx/png/jpg/jpeg/zip, tối đa 20MB).";
+            case "ONLY_LEAF_TASK_ACCEPTS_EVIDENCE" -> "Chỉ công việc không có công đoạn con mới nhận minh chứng.";
+            case "NOT_LATEST_SUBMISSION", "SUBMISSION_ALREADY_REVIEWED" -> "Bản nộp này đã được xử lý hoặc không còn là bản mới nhất. Hãy tải lại.";
+            case "COMMENT_RATE_LIMITED" -> "Bạn gửi bình luận quá nhanh. Đợi vài giây rồi thử lại.";
+            case "INVALID_COMMENT_BODY" -> "Bình luận phải từ 1 đến 500 ký tự.";
+            case "COMMENT_NOT_FOUND" -> "Không tìm thấy bình luận.";
+            case "COMMENT_ALREADY_HIDDEN" -> "Bình luận này đã bị ẩn.";
+            case "REVIEW_REASON_REQUIRED" -> "Cần nhập lý do khi trả lại.";
+            case "SELF_REVIEW_CONFIRMATION_REQUIRED" -> "Cần xác nhận tự duyệt.";
+            case "OTP_EMAIL_UNAVAILABLE" -> "Máy chủ chưa cấu hình email để gửi OTP.";
+            case "OTP_EMAIL_FAILED" -> "Gửi email OTP thất bại. Vui lòng thử lại.";
+            case "OTP_LIMIT" -> "Bạn đã thử quá nhiều lần. Vui lòng đợi một lúc rồi thử lại.";
+            case "WAIT_60_SECONDS" -> "Bạn có thể nhập mã vừa nhận hoặc đợi đủ 60 giây kể từ lần gửi trước để lấy mã mới.";
+            case "SCHOOL_EMAIL_REQUIRED" -> "Vui lòng đăng ký bằng email thuộc tên miền của trường.";
+            case "LOGIN_FAILED" -> "Không thể đăng nhập với thông tin đã cung cấp.";
+            case "INVALID_TITLE" -> "Nhập tên công việc từ 3 đến 100 ký tự. Tên việc con có thể ngắn từ 1 ký tự.";
+            case "INVALID_PRIORITY" -> "Chọn mức ưu tiên Cao, Trung bình hoặc Thấp.";
+            case "INVALID_TASK_TYPE" -> "Chọn loại công việc Đơn giản hoặc Nhiều giai đoạn.";
+            case "INVALID_DECISION" -> "Chọn lại kết quả duyệt rồi xác nhận.";
+            case "INVALID_CHAT_BODY" -> "Nhập tin nhắn từ 1 đến 1.000 ký tự.";
+            case "INVALID_RECIPIENT" -> "Chọn một thành viên khác trong nhóm để gửi tin nhắn.";
+            case "CHAT_RATE_LIMITED" -> "Bạn gửi tin quá nhanh. Đợi 10 giây rồi gửi lại.";
+            case "GROUP_REQUIRED", "GROUP_DISBANDED" -> "Chọn một nhóm đang hoạt động để tiếp tục.";
+            case "ACCOUNT_EXISTS", "EMAIL_IN_USE" -> "MSSV hoặc email đã được sử dụng. Kiểm tra lại thông tin hoặc đăng nhập vào tài khoản đã có.";
+            case "BAD_EMAIL" -> "Nhập địa chỉ email đầy đủ, ví dụ ten@truong.edu.vn.";
+            case "BAD_NAME" -> "Kiểm tra lại họ tên đã nhập.";
+            case "BAD_STUDENT_ID" -> "Nhập MSSV từ 6 đến 12 chữ cái hoặc chữ số.";
+            case "BAD_PASSWORD", "WEAK_PASSWORD" -> "Dùng mật khẩu 8–32 ký tự có chữ hoa, chữ thường, số và ký tự đặc biệt. Tránh khoảng trắng và MSSV.";
+            case "OLD_PASSWORD_INCORRECT" -> "Mật khẩu hiện tại chưa đúng. Hãy nhập lại.";
+            case "CONFIRMATION_MISMATCH" -> "Hai lần nhập mật khẩu chưa khớp. Nhập lại mật khẩu xác nhận.";
+            case "PASSWORD_UNCHANGED" -> "Chọn mật khẩu mới khác mật khẩu hiện tại.";
+            case "INVALID_OTP" -> "Mã OTP sai hoặc đã hết hạn. Nhập mã 6 chữ số trong email mới nhất hoặc yêu cầu gửi lại mã.";
+            case "BAD_PURPOSE", "INVALID_REQUEST" -> "Yêu cầu xác minh không còn hợp lệ. Hãy mở lại bước đăng ký hoặc xác minh đang thực hiện.";
+            case "SESSION_EXPIRED", "UNAUTHENTICATED" -> "Phiên làm việc đã kết thúc. Hãy đăng nhập lại.";
+            case "NARROW_FILTER", "REPORT_TOO_LARGE", "RESULT_TOO_LARGE" -> "Có quá nhiều kết quả. Hãy thu hẹp khoảng thời gian hoặc thêm điều kiện lọc rồi thử lại.";
+            case "EVIDENCE_NOT_FOUND", "EVIDENCE_FILE_MISSING", "EVIDENCE_READ_ERROR" -> "Không đọc được bản minh chứng đã chọn. Mở lại tab Minh chứng và chọn tệp hiện có.";
+            case "INVALID_FILE_ENCODING", "FILE_TOO_LARGE_FOR_FRAME" -> "Không thể truyền tệp này. Kiểm tra kích thước tệp rồi chọn lại tệp để gửi.";
+            case "EVIDENCE_STORAGE_ERROR" -> "Máy chủ chưa lưu được tệp. Thử nộp lại. Nếu lỗi lặp lại, báo quản trị viên kiểm tra nơi lưu minh chứng.";
+            case "VERIFY_REQUIRED" -> "Tài khoản đang chờ xác minh. Mở Xác minh đăng ký để nhập OTP trong email, hoặc chọn Gửi lại mã.";
+            case "ALREADY_LOGGED_IN" -> "Bạn đã đăng nhập. Đăng xuất trước khi chuyển sang tài khoản khác.";
+            case "CONFLICT" -> "Dữ liệu đã thay đổi hoặc bị trùng. Tải lại danh sách rồi kiểm tra trước khi gửi lại.";
+            case "NETWORK_ERROR" -> "Mất kết nối với máy chủ. Kiểm tra kết nối rồi đăng nhập lại.";
+            case "REPORT_EXPORT_FAILED" -> "Không xuất được báo cáo. Hãy thử lại với khoảng thời gian ngắn hơn.";
+            default -> "Chưa thể hoàn tất thao tác. Hãy tải lại dữ liệu và thử lại. Nếu lỗi lặp lại, báo quản trị viên.";
+        };
+    }
+}

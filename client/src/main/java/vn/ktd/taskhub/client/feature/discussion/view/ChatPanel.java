@@ -1,4 +1,5 @@
 package vn.ktd.taskhub.client.feature.discussion.view;
+import vn.ktd.taskhub.client.UserErrors;
 
 import com.google.gson.*;
 import java.awt.*;
@@ -197,5 +198,5 @@ public final class ChatPanel extends JPanel {
         area.finish();
     }
 
-    private void showError(String msg) { JOptionPane.showMessageDialog(this, msg, "Lỗi", JOptionPane.ERROR_MESSAGE); }
+    private void showError(String msg) { JOptionPane.showMessageDialog(this, msg.matches("[A-Z][A-Z0-9_]+") ? UserErrors.message(msg) : msg, "Lỗi", JOptionPane.ERROR_MESSAGE); }
 }

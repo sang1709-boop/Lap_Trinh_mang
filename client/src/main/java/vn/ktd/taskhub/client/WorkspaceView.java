@@ -660,6 +660,7 @@ final class WorkspaceView extends JPanel {
         var stageArgs = groupArgs();
         stageArgs.add("taskId", selectedTask.get("task_id"));
         var stagePanel = new PersonalStagePanel(this::request, stageArgs, value(selectedTask,"deadline"),
+                "multi_stage".equals(value(selectedTask,"task_type")),
                 value(selectedTask,"owner").equals(Long.toString(userId))
                         && java.util.Set.of("not_started","in_progress").contains(value(selectedTask,"task_status")));
         stagePanel.onOpenStage(stage -> { selectedTask = stage; open(Page.TASK); });
@@ -1055,6 +1056,7 @@ final class WorkspaceView extends JPanel {
             var members=new JComboBox<Group>();
             var p=new JPanel(new GridLayout(0,2,6,6));
             p.add(new JLabel("Tên công đoạn:"));p.add(title);
+            p.add(new JLabel("Tổng giờ tối đa cho các việc con:"));p.add(new JLabel(value(selectedTask,"estimated_hours")+" giờ"));
             p.add(new JLabel("Ước tính (giờ):"));p.add(hours);
             p.add(new JLabel("Hạn mốc:"));p.add(dl);
             if(leader){

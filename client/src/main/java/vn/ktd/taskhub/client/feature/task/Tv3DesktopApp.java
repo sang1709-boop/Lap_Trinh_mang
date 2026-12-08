@@ -1,4 +1,5 @@
 package vn.ktd.taskhub.client.feature.task;
+import vn.ktd.taskhub.client.UserErrors;
 
 import com.google.gson.JsonObject;
 import java.awt.*;
@@ -52,7 +53,7 @@ public final class Tv3DesktopApp {
         JPanel form = new JPanel(new GridLayout(0, 2, 8, 8));
         form.setBorder(BorderFactory.createTitledBorder("Đăng nhập KTD Task Hub"));
         form.add(new JLabel("MSSV:")); form.add(studentField);
-        form.add(new JLabel("Mật khẩu:")); form.add(passwordField);
+        form.add(new JLabel("Mật khẩu:")); form.add(vn.ktd.taskhub.client.AccountView.passwordInput(passwordField,"Mật khẩu"));
         form.add(new JLabel()); form.add(loginBtn);
         loginPane.add(form);
 
@@ -104,7 +105,7 @@ public final class Tv3DesktopApp {
             },
             err -> {
                 loginBtn.setEnabled(true);
-                JOptionPane.showMessageDialog(frame, "Đăng nhập thất bại: " + err, "Lỗi", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(frame, UserErrors.message(err), "Lỗi", JOptionPane.ERROR_MESSAGE);
             });
     }
 

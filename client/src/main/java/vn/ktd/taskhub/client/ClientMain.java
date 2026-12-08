@@ -55,16 +55,15 @@ public class ClientMain {
                             System.out.println("Da doi mat khau. Vui long dang nhap lai.");
                             return;
                         }
-                        System.out.println(reply.get("error").getAsString());
+                        System.out.println(UserErrors.message(reply.get("error").getAsString()));
                     }
                 }
                 finally { pulse.cancel(false); timer.shutdown(); }
                 if (!socket.isClosed()) {
                     var reply = exchange(socket, "LOGOUT", new JsonObject());
-                    System.out.println(reply.get("ok").getAsBoolean() ? "Da dang xuat." : reply.get("error"));
+                    System.out.println(reply.get("ok").getAsBoolean() ? "Da dang xuat." : UserErrors.message(reply.get("error").getAsString()));
                 }
-            } else System.out.println("LOGIN_FAILED".equals(response.get("error").getAsString())
-                    ? "Khong the dang nhap voi thong tin da cung cap." : response.get("error").getAsString());
+            } else System.out.println(UserErrors.message(response.get("error").getAsString()));
         }
     }
 

@@ -27,10 +27,12 @@ public final class AssignmentConfirmation {
         long task;
         if(create) {
             String title=q.field("title");
+            String description=q.field("description");
+            if(description.length()>5000)throw TeamRequest.invalid();
             var due=q.date("deadline").atTime(23,59,59);
             if(title.length()<3 || title.length()>100 || !due.isAfter(LocalDateTime.now(Progress.ZONE))) throw TeamRequest.invalid();
-            Sql.update(q.db(),"INSERT INTO tasks(group_id,title,estimated_hours,deadline,created_by) VALUES (?,?,?,?,?)",
-                    group,title,q.hours("hours"),due,q.user());
+            Sql.update(q.db(),"INSERT INTO tasks(group_id,title,description,estimated_hours,deadline,created_by) VALUES (?,?,?,?,?,?)",
+                    group,title,description.isEmpty()?null:description,q.hours("hours"),due,q.user());
             task=lastId(q.db());
         } else {
             task=q.id("taskId");

@@ -24,6 +24,12 @@ public final class NotificationJobs implements AutoCloseable {
         return DriverManager.getConnection(config.getProperty("db.url"),config.getProperty("db.user"),password);
     }
     public void start() {
+        try (var db=connect()) {
+            NotificationSchema.installMissing(db);
+        } catch (SQLException | IOException ex) {
+            System.err.println("Kiểm tra cấu hình thông báo MySQL: "+ex.getMessage()
+                    +". Nếu thiếu trigger, chạy database/migrations/015_tv4_notifications.sql bằng tài khoản quản trị.");
+        }
         timers.scheduleWithFixedDelay(()->run(true),0,30,TimeUnit.MINUTES);
         timers.scheduleWithFixedDelay(()->run(false),0,1,TimeUnit.SECONDS);
     }

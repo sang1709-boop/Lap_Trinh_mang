@@ -87,7 +87,7 @@ public final class Tv3SessionClient {
                 }
             } catch (Exception ex) {
                 disconnect();
-                SwingUtilities.invokeLater(() -> onError.accept("NETWORK_ERROR: " + ex.getMessage()));
+                SwingUtilities.invokeLater(() -> onError.accept("NETWORK_ERROR"));
             }
         });
     }

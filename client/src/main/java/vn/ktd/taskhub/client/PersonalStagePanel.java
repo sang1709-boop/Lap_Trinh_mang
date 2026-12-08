@@ -17,14 +17,16 @@ final class PersonalStagePanel extends JPanel {
     private final JsonObject task;
     private final String parentDeadline;
     private final boolean editable;
+    private final boolean multiStage;
     private JsonArray assignedStages = new JsonArray();
 
-    PersonalStagePanel(TeamPanel.Caller api, JsonObject task, String parentDeadline, boolean editable) {
+    PersonalStagePanel(TeamPanel.Caller api, JsonObject task, String parentDeadline, boolean multiStage, boolean editable) {
         super(new BorderLayout(4,4));
         this.api = api;
         this.task = task;
         this.parentDeadline = parentDeadline;
         this.editable = editable;
+        this.multiStage = multiStage;
         add(grid);
         var footer = new JPanel(new BorderLayout());
         footer.add(hint, BorderLayout.NORTH);
@@ -65,7 +67,9 @@ final class PersonalStagePanel extends JPanel {
     private void showStages(JsonArray personal) {
         var rows = mergeStages(personal);
         grid.showRows(rows);
-        hint.setText(rows.isEmpty() && editable
+        hint.setText(multiStage && assignedStages.isEmpty()
+                ? "Việc nhiều giai đoạn cần có việc con trước khi bắt đầu. Dùng + Chia nhỏ để tạo việc con."
+                : rows.isEmpty() && editable
                 ? "Bạn có thể chia nhỏ công việc hoặc thực hiện trực tiếp."
                 : rows.isEmpty() ? "Chưa có công đoạn." : " ");
     }

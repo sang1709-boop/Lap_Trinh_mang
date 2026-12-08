@@ -17,7 +17,7 @@ public final class AccountDesktop {
         new Form("Đăng nhập","LOGIN","studentId","password"),
         new Form("Đăng ký","REGISTER","fullName","studentId","email","birthDate","password","confirmation"),
         new Form("Xác minh đăng ký","VERIFY_OTP","challengeId","code"),
-        new Form("Gửi lại mã đăng ký","OTP_RESEND","requestId","password"),
+        new Form("Gửi lại mã đăng ký","OTP_RESEND","requestId"),
         new Form("Quên mật khẩu","RESET_REQUEST","studentId","email"),
         new Form("Nhập mã OTP","VERIFY_OTP","code"),
         new Form("Đặt mật khẩu mới","VERIFY_OTP","password","confirmation")
@@ -36,7 +36,7 @@ public final class AccountDesktop {
         Map.entry("studentId","MSSV"),Map.entry("password","Mật khẩu"),Map.entry("oldPassword","Mật khẩu hiện tại"),
         Map.entry("newPassword","Mật khẩu mới"),Map.entry("confirmation","Nhập lại mật khẩu mới"),Map.entry("email","Email"),
         Map.entry("birthDate","Ngày sinh (dd/MM/yyyy)"),Map.entry("fullName","Họ tên"),Map.entry("requestId","Mã hồ sơ đăng ký"),
-        Map.entry("challengeId","Mã yêu cầu do quản trị viên cung cấp"),Map.entry("code","OTP 6 chữ số"),Map.entry("groupId","Mã nhóm (trống = cá nhân)"),
+        Map.entry("challengeId","Mã yêu cầu trong email"),Map.entry("code","OTP 6 chữ số"),Map.entry("groupId","Mã nhóm (trống = cá nhân)"),
         Map.entry("from","Từ ngày giờ (yyyy-MM-dd HH:mm:ss)"),Map.entry("to","Đến ngày giờ"),Map.entry("actorId","Mã người thực hiện"),
         Map.entry("action","Loại hành động"),Map.entry("targetId","Mã đối tượng"),Map.entry("beforeId","Trước mã nhật ký (trang sau)"));
     private final JFrame frame=new JFrame("KTD Task Hub – Tài khoản và nhật ký");
@@ -125,7 +125,11 @@ public final class AccountDesktop {
         AccountView.button(button,active?Color.WHITE:Theme.SUBTLE,active?AccountView.INK:AccountView.MUTED);
         button.putClientProperty("flat.noOutline",Boolean.TRUE);
         button.setFont(AccountView.font(15,active?Font.BOLD:Font.PLAIN));
-        button.addActionListener(e->{if(menu.isEnabled())menu.setSelectedItem(target);});
+        button.addActionListener(e->{
+            if(!menu.isEnabled())return;
+            if(target==PUBLIC[3] && registrationRequest!=null)send(target);
+            else menu.setSelectedItem(target);
+        });
         panel.add(button);
     }
     private void textLink(JPanel panel,Form target,String caption){
@@ -171,8 +175,8 @@ public final class AccountDesktop {
             f==PUBLIC[6]?"Mật khẩu cần 8–32 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.":
             f==PUBLIC[0]?"Đăng nhập bằng MSSV và mật khẩu của bạn.":
             f==PUBLIC[1]?"Vai trò Trưởng nhóm chỉ có khi bạn tạo nhóm.":
-            f==PUBLIC[2] && registrationChallenge!=null?"Nhập OTP 6 chữ số do quản trị viên cung cấp.":
-            f.action.equals("VERIFY_OTP")?"Nhập mã yêu cầu và OTP do quản trị viên cung cấp.":"");
+            f==PUBLIC[2] && registrationChallenge!=null?"Nhập OTP 6 chữ số trong email.":
+            f.action.equals("VERIFY_OTP")?"Nhập mã yêu cầu và OTP trong email.":"");
         if(f==PUBLIC[4]||f==PUBLIC[5]||f==PUBLIC[6])hint.setText("<html><body style='width:300px'>"+hint.getText()+"</body></html>");
         hint.setVisible(!hint.getText().isEmpty());
         submit.setText(f==PUBLIC[4]?"Gửi mã OTP":f==PUBLIC[5]?"Xác minh":f==PUBLIC[6]?"Đổi mật khẩu":
@@ -188,7 +192,7 @@ public final class AccountDesktop {
             if(f==PUBLIC[3] && key.equals("requestId") && registrationRequest!=null)continue;
             boolean secret=key.toLowerCase(Locale.ROOT).contains("password")||key.equals("confirmation")||(key.equals("code")&&f!=PUBLIC[5]);
             JTextField input=secret?new JPasswordField(22):new JTextField(22);
-            var label=AccountView.label(key.equals("challengeId")?"Mã yêu cầu (do quản trị viên cung cấp)":
+            var label=AccountView.label(key.equals("challengeId")?"Mã yêu cầu (trong email)":
                 (f==PUBLIC[6]&&key.equals("password"))?"Mật khẩu mới":LABEL.get(key),14,Font.BOLD,AccountView.INK);
             JPanel container=fields;
             if(f==PUBLIC[1]){
@@ -198,12 +202,12 @@ public final class AccountDesktop {
             input.setName(key);
             label.setLabelFor(input);
             input.setAlignmentX(Component.LEFT_ALIGNMENT);
-            if(f==PUBLIC[0] && input instanceof JPasswordField password)
-                container.add(AccountView.loginPassword(password));
+            if(!key.equals("code") && input instanceof JPasswordField password)
+                container.add(AccountView.passwordInput(password,label.getText()));
             else {
                 container.add(label);container.add(Box.createVerticalStrut(4));
                 if (key.equals("code")) {
-                    input = new OtpField(secret);
+                    input = new OtpField(f!=PUBLIC[2] && secret);
                     input.setName(key);
                     label.setLabelFor(input);
                 } else {
@@ -235,39 +239,7 @@ public final class AccountDesktop {
                 var reply=channel.exchange(action,data);
                 if(reply.get("ok").getAsBoolean())SwingUtilities.invokeLater(()->success.accept(reply.getAsJsonObject("data")));
                 else if("SESSION_EXPIRED".equals(reply.get("error").getAsString())){disconnect();render(false,"Phiên đã kết thúc.");}
-                else SwingUtilities.invokeLater(()->JOptionPane.showMessageDialog(frame,switch(reply.get("error").getAsString()){
-                    case "FORBIDDEN" -> "Bạn không có quyền thực hiện thao tác này trong nhóm.";
-                    case "BAD_REQUEST" -> "Kiểm tra các trường đã nhập, ngày yyyy-MM-dd và số giờ lớn hơn 0.";
-                    case "INVALID_ASSIGNEE" -> "Người nhận phải là thành viên đang hoạt động trong nhóm.";
-                    case "TASK_CHANGED" -> "Công việc đã thay đổi. Tải lại mức tải và mô phỏng lại.";
-                    case "STAGE_PARENT_CLOSED" -> "Công việc đã đóng, không thể thay đổi công đoạn.";
-                    case "STAGE_CHANGED" -> "Công đoạn đã thay đổi. Mở lại chi tiết công việc để cập nhật.";
-                    case "STAGE_TITLE_INVALID" -> "Tên công đoạn phải có từ 1 đến 100 ký tự.";
-                    case "STAGE_DEADLINE_INVALID" -> "Hạn công đoạn phải từ hiện tại đến hạn chót của công việc.";
-                    case "HISTORY_INCOMPLETE" -> "Thiếu lịch sử công việc để chốt số liệu cho kỳ này.";
-                    case "NOTIFICATION_NOT_FOUND" -> "Không tìm thấy thông báo trong hộp của bạn.";
-                    case "GROUP_UNAVAILABLE" -> "Kiểm tra lại mã mời và trạng thái tham gia nhóm.";
-                    case "INVITATION_CLOSED" -> "Lời mời hoặc yêu cầu này đã đóng. Mở lại trang nhóm để cập nhật.";
-                    case "INVITATION_PENDING" -> "Người này đã có lời mời đang chờ phản hồi.";
-                    case "USER_NOT_FOUND" -> "Không tìm thấy tài khoản có email hoặc MSSV này.";
-                    case "GROUP_RESPONSIBILITY" -> "Hãy bàn giao vai trò trưởng nhóm hoặc công việc đang giữ trước khi rời nhóm.";
-                    case "SLOT_OVERLAP" -> "Ô này trùng một khung giờ đã có trong lịch.";
-                    case "PERMISSION_DENIED" -> "Bạn không có quyền thực hiện thao tác này.";
-                    case "TASK_NOT_IN_PROGRESS" -> "Công việc phải ở trạng thái Đang thực hiện. Hãy bấm Bắt đầu trước.";
-                    case "INVALID_STATUS_TRANSITION" -> "Không thể chuyển sang trạng thái này từ trạng thái hiện tại.";
-                    case "EVIDENCE_UNAVAILABLE" -> "Không đọc được tệp minh chứng từ máy chủ.";
-                    case "EVIDENCE_NOT_APPROVED" -> "Minh chứng mới nhất chưa được trưởng nhóm duyệt Đạt.";
-                    case "INVALID_EVIDENCE_FILES" -> "Tệp minh chứng không hợp lệ (1–5 tệp, pdf/docx/xlsx/pptx/png/jpg/jpeg/zip, tối đa 20MB).";
-                    case "ONLY_LEAF_TASK_ACCEPTS_EVIDENCE" -> "Chỉ công việc không có công đoạn con mới nhận minh chứng.";
-                    case "NOT_LATEST_SUBMISSION", "SUBMISSION_ALREADY_REVIEWED" -> "Bản nộp này đã được xử lý hoặc không còn là bản mới nhất. Hãy tải lại.";
-                    case "COMMENT_RATE_LIMITED" -> "Bạn gửi bình luận quá nhanh. Đợi vài giây rồi thử lại.";
-                    case "INVALID_COMMENT_BODY" -> "Bình luận phải từ 1 đến 500 ký tự.";
-                    case "COMMENT_NOT_FOUND" -> "Không tìm thấy bình luận.";
-                    case "COMMENT_ALREADY_HIDDEN" -> "Bình luận này đã bị ẩn.";
-                    case "REVIEW_REASON_REQUIRED" -> "Cần nhập lý do khi trả lại.";
-                    case "SELF_REVIEW_CONFIRMATION_REQUIRED" -> "Cần xác nhận tự duyệt.";
-                    default -> reply.get("error").getAsString();
-                }));
+                else SwingUtilities.invokeLater(()->JOptionPane.showMessageDialog(frame,UserErrors.message(reply.get("error").getAsString()),"Không thể thực hiện",JOptionPane.WARNING_MESSAGE));
             }catch(IOException ex){disconnect();render(false,"Mất kết nối. Vui lòng đăng nhập lại.");}
         });
     }
@@ -287,9 +259,12 @@ public final class AccountDesktop {
         result.setText(message);
     }
     private void send(){
-        var f=(Form)menu.getSelectedItem();var data=new JsonObject();
-        inputs.forEach((k,v)->data.addProperty(k,v.getText()));
+        send((Form)menu.getSelectedItem());
+    }
+    private void send(Form f){
+        var data=new JsonObject();
         if(f==PUBLIC[3] && registrationRequest!=null)data.addProperty("requestId",registrationRequest);
+        else inputs.forEach((k,v)->data.addProperty(k,v.getText()));
         if(f==PUBLIC[4]){
             String id=data.get("studentId").getAsString().trim(),mail=data.get("email").getAsString().trim();
             if(!vn.ktd.taskhub.shared.dto.AccountRules.student(id)||!vn.ktd.taskhub.shared.dto.AccountRules.email(mail)){
@@ -315,7 +290,7 @@ public final class AccountDesktop {
         if(f.action.equals("VERIFY_OTP") && f!=PUBLIC[5] && f!=PUBLIC[6]){
             if(f==PUBLIC[2] && registrationChallenge!=null)data.addProperty("challengeId",registrationChallenge);
             if(!data.get("challengeId").getAsString().matches("[0-9]+")){
-                feedback("Nhập số ở dòng Mã yêu cầu do quản trị viên cung cấp.",true);return;
+                feedback("Nhập số ở dòng Mã yêu cầu trong email.",true);return;
             }
             if(!inputs.get("code").getText().matches("[0-9]{6}")){
                 feedback("OTP phải gồm đúng 6 chữ số.",true);return;
@@ -364,8 +339,9 @@ public final class AccountDesktop {
                             registrationRequest=!verified && payload.has("requestId")?payload.get("requestId").getAsString():null;
                             menu.setEnabled(true);submit.setEnabled(true);
                             menu.setSelectedItem(verified?PUBLIC[0]:PUBLIC[2]);
-                            feedback(verified?"Đã xác minh đăng ký. Bạn có thể đăng nhập.":"Liên hệ quản trị viên để lấy OTP. Mã có hiệu lực 5 phút.",false);
-                            inputs.get(verified?"studentId":"code").requestFocusInWindow();
+                            feedback(verified?"Đã xác minh đăng ký. Bạn có thể đăng nhập.":"Kiểm tra email đăng ký để lấy OTP. Mã có hiệu lực 5 phút.",false);
+                            var nextInput=inputs.get(verified?"studentId":"code");
+                            nextInput.setText("");nextInput.requestFocusInWindow();
                         });
                         return;
                     }
@@ -416,24 +392,22 @@ public final class AccountDesktop {
                         message="Đã lưu "+csvPath;
                     }else message=describe(payload);
                 }else{
-                    message=reply.get("error").getAsString();
-                    if(message.equals("INVALID_OTP"))message=(f==PUBLIC[5]||f==PUBLIC[6])
-                        ?"Mã OTP sai hoặc đã hết hạn. Nhập sai 3 lần thì mã bị khóa, hãy bấm Gửi lại mã OTP."
-                        :"Mã xác minh sai hoặc đã hết hạn. Liên hệ quản trị viên để kiểm tra mã.";
-                    if(message.equals("OTP_LIMIT"))message="Bạn đã thử quá nhiều lần. Vui lòng đợi một lúc rồi thử lại.";
-                    if(message.equals("SCHOOL_EMAIL_REQUIRED"))message="Vui lòng đăng ký bằng email thuộc tên miền của trường.";
-                    if(message.equals("LOGIN_FAILED"))message="Không thể đăng nhập với thông tin đã cung cấp.";
-                    if(message.equals("SESSION_EXPIRED"))disconnect();
-                    if(reply.has("data"))message+=" "+reply.get("data");
+                    String code=reply.get("error").getAsString();
+                    if(code.equals("SESSION_EXPIRED"))disconnect();
+                    message=UserErrors.message(code);
+                    if(code.equals("VERIFY_REQUIRED") && reply.has("data")){
+                        var details=reply.getAsJsonObject("data");
+                        if(details.has("requestId"))message+=" Mã hồ sơ đăng ký: "+details.get("requestId").getAsString()+".";
+                    }
                 }
                 if(!authenticated)disconnect();
                 render(authenticated,message,ok);
-            }catch(Exception ex){disconnect();render(false,"Không hoàn tất thao tác: "+ex.getMessage());}
+            }catch(Exception ex){disconnect();render(false,"Không hoàn tất thao tác. Kiểm tra kết nối với máy chủ rồi thử lại.");}
         });
     }
     private static String describe(JsonObject payload){
         if(payload.has("message"))return payload.get("message").getAsString();
-        if(payload.has("requestId"))return "Mã hồ sơ đăng ký: "+payload.get("requestId").getAsString()+". Liên hệ quản trị viên để lấy mã yêu cầu và OTP.";
+        if(payload.has("requestId"))return "Mã hồ sơ đăng ký: "+payload.get("requestId").getAsString()+". Kiểm tra email để lấy mã yêu cầu và OTP.";
         if(payload.has("profile")){
             var p=payload.getAsJsonObject("profile");return p.get("full_name").getAsString()+" · "+p.get("student_id").getAsString()
                 +"\n"+p.get("email").getAsString()+"\nNgày sinh: "+p.get("birth_date").getAsString();

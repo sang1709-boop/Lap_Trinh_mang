@@ -13,6 +13,7 @@ public final class WorkloadPanel extends TeamPanel {
     private final JComboBox<String> period=new JComboBox<>(new String[]{"Tuần","Tháng"});
     private final JTextField title=new JTextField(16),hours=new JTextField(5),due=new JTextField(LocalDate.now().plusDays(1).toString(),10);
     private final JTextField receiver=new JTextField(5);
+    private final JTextArea description=new JTextArea(3,32);
     private final JLabel preview=new JLabel(" ");
     private final Grid loads=new Grid(new String[]{"userId","name","openTasks","usedHours","capacity","remainingHours","loadPct","color"},
             "Mã","Thành viên","Việc mở","Giờ đã giao","Quỹ giờ","Giờ còn","% tải","Mức tải");
@@ -46,6 +47,7 @@ public final class WorkloadPanel extends TeamPanel {
             var balances=new JPanel(new BorderLayout());balances.add(moves);
             balances.add(button("Mô phỏng chuyển việc đã chọn",()->{
                 var sel=moves.selected();if(sel==null)return;move=sel;title.setText(sel.get("title").getAsString());
+                description.setText("");description.setEnabled(false);
                 hours.setText(sel.get("hours").getAsString());due.setText(sel.get("deadline").getAsString());
                 receiver.setText(sel.get("assigneeId").getAsString());simulate();
             }),BorderLayout.SOUTH); tabs.addTab("Cân bằng",balances);
@@ -57,7 +59,10 @@ public final class WorkloadPanel extends TeamPanel {
             var assignmentTitle=new JLabel("Phân công công việc");
             assignmentTitle.setFont(settingsTitle.getFont());
             assignment.add(assignmentTitle,BorderLayout.NORTH);
+            description.setLineWrap(true);description.setWrapStyleWord(true);
+            var descriptionLabel=new JLabel("Mô tả công việc");descriptionLabel.setLabelFor(description);
             assignment.add(stack(line("Tên việc",title,"Giờ dự kiến",hours,"Hạn (yyyy-MM-dd)",due),
+                    line(descriptionLabel,new JScrollPane(description)),
                     line("Mã người nhận",receiver,button("Gợi ý người nhận",()->caller.send("WORKLOAD_SUGGEST",draft(),r->{
                         candidates.showRows(r.getAsJsonArray("candidates"));tabs.setSelectedComponent(ranked);
                     })),button("Mô phỏng",this::simulate),confirm,button("Bỏ bản nháp",this::clear)),
@@ -81,9 +86,11 @@ public final class WorkloadPanel extends TeamPanel {
         var d=base();d.addProperty("title",title.getText());d.addProperty("hours",hours.getText());
         d.addProperty("assigneeId",receiver.getText());d.addProperty("deadline",due.getText());
         if(move!=null){d.add("taskId",move.get("taskId"));d.add("fromId",move.get("fromId"));}
+        else d.addProperty("description",description.getText().trim());
         return d;
     }
     public void prepareTransfer(JsonObject task,JsonObject candidate){
+        description.setText("");description.setEnabled(false);
         move=new JsonObject();move.add("taskId",task.get("task_id"));move.add("fromId",task.get("owner"));
         title.setText(task.get("title").getAsString());hours.setText(task.get("estimated_hours").getAsString());
         due.setText(task.get("deadline").getAsString().substring(0,10));receiver.setText(candidate.get("userId").getAsString());
@@ -95,6 +102,7 @@ public final class WorkloadPanel extends TeamPanel {
             preview.setText(r.getAsJsonArray("suggestedMoves").isEmpty()?"Nhóm đang cân bằng.":"Có đề xuất trong thẻ Cân bằng.");}
     });}
     private void simulate(){
+        if(move==null && description.getText().trim().length()>5000){preview.setText("Mô tả công việc tối đa 5.000 ký tự.");return;}
         var request=draft();caller.send("WORKLOAD_SIMULATE",request,r->{
             var s=r.getAsJsonObject("simulation");
             preview.setText(val(s,"name")+"   ·   "+val(s,"usedHours")+" → "+val(s,"afterHours")+" giờ   ·   "
@@ -111,5 +119,5 @@ public final class WorkloadPanel extends TeamPanel {
         d.addProperty("confirmationId",confirmationId);
         caller.send("TASK_ASSIGN_CONFIRM",d,r->{clear();refresh();JOptionPane.showMessageDialog(this,"Đã giao việc #"+r.get("taskId"));});
     }
-    private void clear(){move=null;simulated=null;title.setText("");hours.setText("");receiver.setText("");confirm.setEnabled(false);preview.setText(" ");}
+    private void clear(){move=null;simulated=null;description.setText("");description.setEnabled(true);title.setText("");hours.setText("");receiver.setText("");confirm.setEnabled(false);preview.setText(" ");}
 }

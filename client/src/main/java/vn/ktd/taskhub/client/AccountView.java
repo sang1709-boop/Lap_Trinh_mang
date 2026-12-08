@@ -63,7 +63,7 @@ public final class AccountView {
     }
 
     /** Demo input: 44px high, 1px --line-strong border, blue border on focus. */
-    static JPanel loginPassword(JPasswordField field) {
+    public static JPanel passwordInput(JPasswordField field,String title) {
         char mask=field.getEchoChar();
         JPanel row=new JPanel(new BorderLayout());
         row.setBackground(Color.WHITE);
@@ -80,7 +80,7 @@ public final class AccountView {
         field.setBorder(BorderFactory.createEmptyBorder());
         field.setFont(font(17,Font.PLAIN));field.setForeground(INK);field.setBackground(Color.WHITE);
         var entry=new JPanel(new BorderLayout());entry.setOpaque(false);
-        var caption=label("MẬT KHẨU",11,Font.BOLD,MUTED);caption.setLabelFor(field);
+        var caption=label(title,11,Font.BOLD,MUTED);caption.setLabelFor(field);
         var focusInput=new java.awt.event.MouseAdapter(){
             public void mousePressed(java.awt.event.MouseEvent e){field.requestFocusInWindow();}
         };

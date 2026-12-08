@@ -6,6 +6,15 @@
     <version>0.1.0-SNAPSHOT</version>
   </parent>
   <artifactId>server</artifactId>
+  <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <resource>
+        <directory>../database/migrations</directory>
+        <includes><include>015_tv4_notifications.sql</include></includes>
+      </resource>
+    </resources>
+  </build>
   <dependencies>
     <dependency>
       <groupId>com.sun.mail</groupId>

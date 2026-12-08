@@ -1,4 +1,5 @@
 package vn.ktd.taskhub.client.feature.task.view;
+import vn.ktd.taskhub.client.UserErrors;
 
 import com.google.gson.*;
 import java.awt.*;
@@ -469,5 +470,5 @@ public final class TaskWorkspacePanel extends JPanel {
     }
 
     private void showInfo(String msg) { JOptionPane.showMessageDialog(this, msg, "Thông báo", JOptionPane.INFORMATION_MESSAGE); }
-    private void showError(String msg) { JOptionPane.showMessageDialog(this, msg, "Lỗi", JOptionPane.ERROR_MESSAGE); }
+    private void showError(String msg) { JOptionPane.showMessageDialog(this, msg.matches("[A-Z][A-Z0-9_]+") ? UserErrors.message(msg) : msg, "Lỗi", JOptionPane.ERROR_MESSAGE); }
 }
