@@ -138,7 +138,7 @@ final class WorkspaceView extends JPanel {
         sessionActions.add(profileButton);
         header.add(sessionActions,BorderLayout.EAST);
         badge(login.get("unreadCount").getAsInt());
-        inbox=new InboxPanel(api,this::badge);
+        inbox=new InboxPanel(api,this::badge,this::openNotification);
         main.setBackground(AccountView.CANVAS);
         main.setBorder(BorderFactory.createEmptyBorder(28,32,56,32));
         content.setOpaque(false);main.add(content);
@@ -270,12 +270,48 @@ final class WorkspaceView extends JPanel {
         d.addProperty("selfReviewConfirmed",self);
         request("EVIDENCE_REVIEW",d,ok->{JOptionPane.showMessageDialog(this,"Đã ghi nhận kết quả duyệt.");refreshEvidenceTask(taskId);});
     }
-    private void open(Page next){
+    private void openNotification(JsonObject notice){
+        String kind=value(notice,"kind");
+        if("invitation".equals(kind) && notice.has("incomingInvitation") && notice.get("incomingInvitation").getAsBoolean()){
+            open(Page.GROUPS,notice);return;
+        }
+        request("GROUP_DIRECTORY",new JsonObject(),directory->{
+            Group target=null;
+            for(var entry:directory.getAsJsonArray("groups")){
+                var row=entry.getAsJsonObject();
+                if(value(row,"group_id").equals(value(notice,"groupId"))){target=group(row);break;}
+            }
+            if(target==null){open(Page.GROUPS,notice);return;}
+            updatingGroups=true;
+            groups.removeAllItems();
+            for(var entry:directory.getAsJsonArray("groups"))groups.addItem(group(entry.getAsJsonObject()));
+            groups.setSelectedItem(target);
+            updatingGroups=false;
+            if("task".equals(value(notice,"targetType"))){
+                request("TASK_LIST",groupArgs(),data->{
+                    for(var entry:data.getAsJsonArray("tasks")){
+                        var task=entry.getAsJsonObject();
+                        if(!value(task,"task_id").equals(value(notice,"targetId")))continue;
+                        selectedTask=task;open(Page.TASK,notice);return;
+                    }
+                    JOptionPane.showMessageDialog(this,"Công việc đã bị xóa hoặc bạn không còn quyền xem.");
+                });
+            }else if(kind.equals("private_chat")||kind.equals("group_chat"))open(Page.CHAT,notice);
+            else open(Page.GROUP,notice);
+        });
+    }
+    private void open(Page next){open(next,null);}
+    private void open(Page next,JsonObject notice){
         if(next==Page.TASKS && (page!=Page.TASK || initialDeadline!=0)){
             taskFilters=new int[]{0,0,0,initialDeadline};
             initialDeadline=0;onlyMyTasks=false;taskListTab=0;taskOwnerFilter="";
         }
         if(next!=Page.TASK || page!=Page.TASK)taskDetailTab=0;
+        if(next==Page.TASK && notice!=null)taskDetailTab=switch(value(notice,"kind")){
+            case "evidence_submitted","evidence_review","self_review"->1;
+            case "comment"->4;
+            default->0;
+        };
         taskFilter=null;page=next;visit++;
         nav.removeAll();
         for(Page item:new Page[]{Page.HOME,Page.TASKS,Page.GROUPS,Page.CHAT,Page.PROFILE}){
@@ -334,11 +370,11 @@ final class WorkspaceView extends JPanel {
             var line=actions();line.add(button("Đến trang nhóm",()->open(Page.GROUPS)));empty.add(line);content.add(empty,BorderLayout.NORTH);
         }else switch(next){
             case HOME -> showHome();
-            case GROUPS -> showGroups();
-            case GROUP -> showGroup();
+            case GROUPS -> showGroups(notice);
+            case GROUP -> showGroup(notice);
             case TASKS -> showTasks();
             case TASK -> showTask();
-            case CHAT -> showChat();
+            case CHAT -> showChat(notice);
             case INBOX -> {content.add(inbox);inbox.refresh();}
             case WORKLOAD -> content.add(new WorkloadPanel(api,current().id,current().leader));
             case PROFILE -> showProfile();
@@ -363,7 +399,7 @@ final class WorkspaceView extends JPanel {
         welcome.add(actions,BorderLayout.SOUTH);
         content.add(welcome,BorderLayout.NORTH);
     }
-    private void showGroups(){
+    private void showGroups(JsonObject notice){
         JPanel wrap=AccountView.column();
         var controls=new JPanel(new FlowLayout(FlowLayout.TRAILING));controls.setOpaque(false);
         controls.add(button("Tham gia bằng mã mời",()->{
@@ -397,6 +433,11 @@ final class WorkspaceView extends JPanel {
                     buttons.add(decision.equals("accept")?primary("Chấp nhận",respond):button("Từ chối",respond));
                 }
                 row.add(buttons,BorderLayout.EAST);pending.add(row);
+                if(notice!=null && "invitation".equals(value(notice,"targetType"))
+                        && value(invite,"invitation_id").equals(value(notice,"targetId"))){
+                    row.setBorder(BorderFactory.createLineBorder(Theme.BLUE));
+                    SwingUtilities.invokeLater(()->row.scrollRectToVisible(new Rectangle(row.getSize())));
+                }
             }
             if(pending.getComponentCount()==0)pending.add(new JLabel("Chưa có lời mời mới."));
             invitations.add(pending);wrap.add(invitations);wrap.add(Box.createVerticalStrut(18));
@@ -437,7 +478,7 @@ final class WorkspaceView extends JPanel {
         var pane=new JScrollPane(child);pane.setBorder(null);pane.getViewport().setBackground(AccountView.CANVAS);
         pane.getVerticalScrollBar().setUnitIncrement(18);return pane;
     }
-    private void showGroup(){
+    private void showGroup(JsonObject notice){
         Group g=current();var pages=AccountView.tabs();content.add(pages);
         var members=card();var grid=new TeamPanel.Grid(new String[]{"full_name","student_id","role","task_count"},"Thành viên","MSSV","Vai trò","Việc phụ trách");
         members.add(grid);
@@ -471,6 +512,7 @@ final class WorkspaceView extends JPanel {
                 }
                 if(lines.getComponentCount()==0)lines.add(new JLabel("Chưa có yêu cầu tham gia."));
                 requests.add(lines,BorderLayout.NORTH);pages.addTab("Yêu cầu tham gia",scroll(requests));
+                if(notice!=null && "join_request".equals(value(notice,"kind")))pages.setSelectedIndex(pages.getTabCount()-1);
                 var settings=card();var settingsBox=AccountView.column();settingsBox.add(heading("Thông tin nhóm",20));
                 var conf=data.getAsJsonObject("settings");settingsBox.add(new JLabel(value(conf,"name")));
                 var code=new JTextField(value(conf,"invite_code"),16);code.setEditable(false);var codeLine=actions();
@@ -600,7 +642,7 @@ final class WorkspaceView extends JPanel {
         var panel=card();panel.add(heading("Thông tin công việc",20),BorderLayout.NORTH);
         var info=AccountView.column();var titleRow=actions();titleRow.add(heading(value(selectedTask,"title"),20));info.add(titleRow);
         var tags=actions();tags.add(new JLabel(value(selectedTask,"task_type").equals("multi_stage")?"Nhiều giai đoạn":"Đơn giản"));
-        tags.add(heading("Ưu tiên "+value(selectedTask,"priorityLabel"),13));info.add(tags);
+        tags.add(heading("Ưu tiên "+switch(value(selectedTask,"priority")){case "high"->"Cao";case "low"->"Thấp";default->"Trung bình";},13));info.add(tags);
         int phase=switch(value(selectedTask,"task_status")){case "not_started"->0;case "in_progress"->1;case "completed"->2;default->-1;};
         var phases=new JPanel(new GridLayout(1,3,5,0));phases.setOpaque(false);
         String[] phaseLabels={"1. Chưa thực hiện","2. Đang thực hiện","3. Hoàn thành"};
@@ -649,36 +691,93 @@ final class WorkspaceView extends JPanel {
         var descBar=actions();
         var descPanel=new JPanel(new BorderLayout(6,6));descPanel.setOpaque(false);
         descPanel.add(scroll(description));descPanel.add(descBar,BorderLayout.SOUTH);
-        var comments=new TeamPanel.Grid(new String[]{"full_name","created_at","body"},"Người gửi","Thời điểm","Nội dung");
+        var comments=new ChatHistory();
         var commentInput=new JTextField();
+        AccountView.input(commentInput);
+        commentInput.putClientProperty("JTextField.placeholderText","Viết bình luận…");
+        commentInput.putClientProperty("JComponent.roundRect",true);
+        commentInput.getAccessibleContext().setAccessibleName("Nội dung bình luận");
         long commentTask=selectedTask.get("task_id").getAsLong();
-        Consumer<JsonArray> showComments=rows->{
-            var shown=new JsonArray();
-            for(var e:rows){var o=e.getAsJsonObject();if(!o.has("hidden_at")||o.get("hidden_at").isJsonNull())shown.add(o);}
-            comments.showRows(shown);
+        var commentPanel=new JPanel(new BorderLayout(6,6));commentPanel.setOpaque(false);
+        var readMarks=java.util.prefs.Preferences.userNodeForPackage(WorkspaceView.class).node("readComments/"+userId);
+        var readKey=Long.toString(commentTask);
+        var unreadDot=new Icon(){
+            public int getIconWidth(){return 10;}
+            public int getIconHeight(){return 10;}
+            public void paintIcon(Component c,Graphics g,int x,int y){
+                var dot=(Graphics2D)g.create();
+                dot.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                dot.setColor(new Color(0xD52E40));dot.fillOval(x+1,y+1,8,8);dot.dispose();
+            }
+        };
+        var showComments=new Consumer<JsonArray>(){
+            long latestOther;
+            JsonArray previous;
+            private void updateDot(){
+                int tab=sections.indexOfComponent(commentPanel);
+                if(tab<0)return;
+                boolean unread=latestOther>readMarks.getLong(readKey,0);
+                if(unread && commentPanel.isShowing()){
+                    readMarks.putLong(readKey,latestOther);
+                    unread=false;
+                }
+                sections.setIconAt(tab,unread?unreadDot:null);
+                sections.setToolTipTextAt(tab,unread?"Có bình luận chưa đọc":null);
+            }
+            public void accept(JsonArray rows){
+                if(rows.equals(previous)){updateDot();return;}
+                previous=rows;
+                latestOther=0;
+                comments.clear();
+                boolean visible=false;
+                for(var entry:rows){
+                    var row=entry.getAsJsonObject();
+                    if(row.has("hidden_at")&&!row.get("hidden_at").isJsonNull())continue;
+                    visible=true;
+                    if(!Long.toString(userId).equals(value(row,"user_id")))
+                        latestOther=Math.max(latestOther,row.get("comment_id").getAsLong());
+                    JButton hide=null;
+                    if(current().leader){
+                        hide=new JButton("Ẩn");
+                        hide.setToolTipText("Ẩn bình luận này");
+                        hide.addActionListener(e->{
+                            if(JOptionPane.showConfirmDialog(comments,"Ẩn bình luận này?","Ẩn bình luận",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+                            var data=new JsonObject();data.add("commentId",row.get("comment_id"));
+                            request("COMMENT_HIDE",data,ok->accept(ok.getAsJsonArray("comments")));
+                        });
+                    }
+                    comments.append(value(row,"full_name"),value(row,"created_at"),value(row,"body"),
+                            Long.toString(userId).equals(value(row,"user_id")),true,hide);
+                }
+                if(visible)comments.finish();else comments.empty("Chưa có bình luận.");
+                updateDot();
+            }
         };
         var sendComment=primary("Gửi",()->{
             String text=commentInput.getText().trim();
             if(!vn.ktd.taskhub.shared.dto.discussion.DiscussionRules.validCommentBody(text)){
                 JOptionPane.showMessageDialog(this,"Bình luận phải từ 1 đến 500 ký tự.");return;}
             var cd=new JsonObject();cd.addProperty("taskId",commentTask);cd.addProperty("body",text);
-            request("COMMENT_CREATE",cd,ok->{commentInput.setText("");showComments.accept(ok.getAsJsonArray("comments"));});
+            request("COMMENT_CREATE",cd,ok->{if(commentInput.getText().trim().equals(text))commentInput.setText("");showComments.accept(ok.getAsJsonArray("comments"));});
         });
         commentInput.addActionListener(e->sendComment.doClick());
         var commentActions=actions();commentActions.add(sendComment);
-        if(current().leader)commentActions.add(button("Ẩn bình luận",()->{
-            var row=comments.selected();
-            if(row==null||!row.has("comment_id")){JOptionPane.showMessageDialog(this,"Chọn một bình luận trong danh sách để ẩn.");return;}
-            if(JOptionPane.showConfirmDialog(this,"Ẩn bình luận đã chọn?","Ẩn bình luận",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
-            var hd=new JsonObject();hd.add("commentId",row.get("comment_id"));
-            request("COMMENT_HIDE",hd,ok->showComments.accept(ok.getAsJsonArray("comments")));
-        }));
         var commentForm=new JPanel(new BorderLayout(6,0));commentForm.setOpaque(false);
         commentForm.add(commentInput);commentForm.add(commentActions,BorderLayout.EAST);
-        var commentPanel=new JPanel(new BorderLayout(6,6));commentPanel.setOpaque(false);
         commentPanel.add(comments);commentPanel.add(commentForm,BorderLayout.SOUTH);
         sections.addTab("Mô tả",descPanel);sections.addTab("Bình luận",commentPanel);
         sections.setSelectedIndex(taskDetailTab);sections.addChangeListener(e->taskDetailTab=sections.getSelectedIndex());
+        commentPanel.addHierarchyListener(e->{
+            if((e.getChangeFlags()&java.awt.event.HierarchyEvent.SHOWING_CHANGED)!=0)showComments.updateDot();
+        });
+        var commentArgs=new JsonObject();commentArgs.addProperty("taskId",commentTask);
+        var commentRefresh=new javax.swing.Timer(5000,e->request("COMMENT_LIST",commentArgs,
+                reply->showComments.accept(reply.getAsJsonArray("comments"))));
+        sections.addHierarchyListener(e->{
+            if((e.getChangeFlags()&java.awt.event.HierarchyEvent.SHOWING_CHANGED)!=0){
+                if(sections.isShowing())commentRefresh.start();else commentRefresh.stop();
+            }
+        });
         var bar=actions();
         long taskId=selectedTask.get("task_id").getAsLong();
         String taskStatus=value(selectedTask,"task_status");
@@ -724,7 +823,14 @@ final class WorkspaceView extends JPanel {
                 });
                 archive.setForeground(Theme.BAD);boolean editable=value(selectedTask,"task_status").equals("not_started");
                 edit.setEnabled(editable);archive.setEnabled(editable);titleRow.add(edit);titleRow.add(archive);titleRow.revalidate();
-                var editDescription=button("Sửa mô tả",edit::doClick);editDescription.setEnabled(editable);descBar.add(editDescription);descBar.revalidate();
+                var editDescription=button("Sửa mô tả",()->{
+                    var body=new JTextArea(r.get("description").isJsonNull()?"":value(r,"description"),6,32);
+                    body.setLineWrap(true);body.setWrapStyleWord(true);
+                    if(JOptionPane.showConfirmDialog(this,scroll(body),"Sửa mô tả",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+                    var data=d.deepCopy();data.add("version",r.get("version"));data.addProperty("description",body.getText());
+                    request("TASK_EDIT",data,ok->open(Page.TASK));
+                });
+                editDescription.setEnabled(openStatus);descBar.add(editDescription);descBar.revalidate();
             }
             stagePanel.load(r.getAsJsonArray("stages"), r.getAsJsonArray("personalStages"));
             history.showRows(r.getAsJsonArray("history"));evidence.showRows(r.getAsJsonArray("evidence"));
@@ -759,7 +865,8 @@ final class WorkspaceView extends JPanel {
                 approveBtn.setEnabled(open);returnBtn.setEnabled(open);
             }
             quickOpenBar.revalidate();quickOpenBar.repaint();
-            description.setText(r.get("description").isJsonNull()?"Chưa có mô tả.":value(r,"description"));
+            String savedDescription=r.get("description").isJsonNull()?"":value(r,"description");
+            description.setText(savedDescription.isBlank()?"Chưa có mô tả.":savedDescription);
             showComments.accept(r.getAsJsonArray("comments"));
         });
         panel.add(info,BorderLayout.NORTH);
@@ -797,7 +904,7 @@ final class WorkspaceView extends JPanel {
             }
             loads.revalidate();loads.repaint();});
     }
-    private void showChat(){
+    private void showChat(JsonObject notice){
         var panel=card();var bar=actions();bar.add(heading(current().name,18));
         var history=new ChatHistory();
         history.getAccessibleContext().setAccessibleName("Lịch sử trao đổi nhóm");
@@ -888,11 +995,12 @@ final class WorkspaceView extends JPanel {
         var privCompose=new JPanel(new BorderLayout(8,0));privCompose.setOpaque(false);
         privCompose.add(privDraft);privCompose.add(privSend,BorderLayout.EAST);
         privPanel.add(privCompose,BorderLayout.SOUTH);
-        peerBox.addActionListener(e->loadPriv.run());
 
         var chatTabs=AccountView.tabs();
         chatTabs.addTab("Chat nhóm",panel);
         chatTabs.addTab("Chat riêng (1–1)",privPanel);
+        boolean privateNotice=notice!=null && "private_chat".equals(value(notice,"kind"));
+        if(privateNotice)chatTabs.setSelectedIndex(1);
         content.add(chatTabs);
         request("GROUP_CHAT_LIST",groupArgs(),display);
         request("GROUP_MEMBERS",groupArgs(),r->{
@@ -901,6 +1009,12 @@ final class WorkspaceView extends JPanel {
                 var m=e.getAsJsonObject();long uid=m.has("user_id")?m.get("user_id").getAsLong():0;
                 if(uid>0&&uid!=userId)peerBox.addItem(new Group(uid,value(m,"full_name")+" ("+value(m,"student_id")+")",false,1));
             }
+            if(privateNotice){
+                peerBox.setSelectedIndex(-1);
+                for(int i=0;i<peerBox.getItemCount();i++)
+                    if(Long.toString(peerBox.getItemAt(i).id).equals(value(notice,"peerId")))peerBox.setSelectedIndex(i);
+            }
+            peerBox.addActionListener(e->loadPriv.run());
             loadPriv.run();
         });
     }

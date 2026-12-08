@@ -30,6 +30,16 @@ public final class Inbox {
                         ""","bell:read:"+id,q.user(),id);
             }
             result.add("notification",Sql.rows(q.db(),COLUMNS+" WHERE user_id=? AND notification_id=?",q.user(),id).get(0));
+            if("invitation".equals(row.get("kind").getAsString())){
+                var incoming=Sql.rows(q.db(),"SELECT 1 FROM group_invitations WHERE invitation_id=? AND invited_user_id=?",
+                        row.get("targetId").getAsLong(),q.user());
+                result.getAsJsonObject("notification").addProperty("incomingInvitation",!incoming.isEmpty());
+            }
+            if("private_chat".equals(row.get("kind").getAsString())){
+                var peers=Sql.rows(q.db(),"SELECT sender_user_id FROM chat_messages WHERE message_id=? AND recipient_user_id=? AND group_id=?",
+                        row.get("targetId").getAsLong(),q.user(),row.get("groupId").getAsLong());
+                if(!peers.isEmpty())result.getAsJsonObject("notification").add("peerId",peers.get(0).getAsJsonObject().get("sender_user_id"));
+            }
             if (!row.get("targetType").isJsonNull() && row.get("targetType").getAsString().equals("task")) {
                 var task=Sql.rows(q.db(),"""
                         SELECT t.task_id AS id,t.title,t.description,t.task_status AS status,t.deadline,

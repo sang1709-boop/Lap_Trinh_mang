@@ -132,7 +132,7 @@ final class GroupWorkspace {
                 ORDER BY c.sort_order,c.task_id
                 """,group,id,role,q.user()));
             result.add("comments",Sql.rows(q.db(),"""
-                SELECT * FROM (SELECT c.comment_id,u.full_name,c.created_at,c.body FROM task_comments c JOIN users u USING(user_id)
+                SELECT * FROM (SELECT c.comment_id,c.user_id,u.full_name,c.created_at,c.body FROM task_comments c JOIN users u USING(user_id)
                 WHERE c.task_id=? AND c.hidden_at IS NULL ORDER BY c.comment_id DESC LIMIT 30) recent ORDER BY comment_id
                 """,id));
             return result;

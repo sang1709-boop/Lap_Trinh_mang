@@ -41,6 +41,7 @@ public final class NotificationJobs implements AutoCloseable {
 
     private void deliver(Connection db) throws SQLException {
         db.setAutoCommit(false);
+        publishEvidenceNotices(db);
         var events=Sql.rows(db,"""
                 SELECT event_key, payload->>'$.userId' AS uid FROM event_outbox
                 WHERE channel='notify' AND delivered_at IS NULL AND event_key LIKE 'bell:%'
@@ -68,6 +69,35 @@ public final class NotificationJobs implements AutoCloseable {
                     row.get("event_key").getAsString());
         }
         db.commit();
+    }
+
+    private static void publishEvidenceNotices(Connection db) throws SQLException {
+        var pending=Sql.rows(db,"""
+                SELECT event_key,payload->>'$.userId' AS uid,payload->>'$.submissionId' AS sid
+                FROM event_outbox WHERE channel='notify' AND delivered_at IS NULL
+                  AND event_key LIKE 'evidence!_sub:%' ESCAPE '!'
+                ORDER BY event_key LIMIT 100 FOR UPDATE SKIP LOCKED
+                """);
+        for(var entry:pending){
+            var row=entry.getAsJsonObject();
+            long user=row.get("uid").getAsLong(), submission=row.get("sid").getAsLong();
+            String key="submit:"+submission;
+            // Use the same key as the optional database trigger, including for older queued submissions.
+            Sql.update(db,"""
+                    INSERT INTO notifications(user_id,group_id,notification_type,title,body,target_type,target_id,event_key,created_at)
+                    SELECT ?,t.group_id,'evidence_submitted','Minh chứng chờ chấm',t.title,'task',t.task_id,?,s.submitted_at
+                    FROM evidence_submissions s JOIN tasks t ON t.task_id=s.task_id WHERE s.submission_id=?
+                    ON DUPLICATE KEY UPDATE notification_id=notifications.notification_id
+                    """,user,key,submission);
+            Sql.update(db,"""
+                    INSERT INTO event_outbox(event_key,channel,payload,created_at)
+                    SELECT CONCAT('bell:',notification_id),'notify',JSON_OBJECT('userId',user_id,'notificationId',notification_id),NOW(3)
+                    FROM notifications WHERE user_id=? AND event_key=?
+                    ON DUPLICATE KEY UPDATE event_key=event_outbox.event_key
+                    """,user,key);
+            Sql.update(db,"UPDATE event_outbox SET delivered_at=NOW(3),attempts=attempts+1 WHERE channel='notify' AND event_key=?",
+                    row.get("event_key").getAsString());
+        }
     }
 
     private static final String DUE = TaskState.LIVE+TaskState.TREE+"""

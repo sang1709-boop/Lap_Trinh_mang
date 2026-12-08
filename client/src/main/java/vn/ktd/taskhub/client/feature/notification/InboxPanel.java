@@ -10,21 +10,31 @@ import vn.ktd.taskhub.client.feature.TeamPanel;
 public final class InboxPanel extends TeamPanel {
     private final JComboBox<String> status=new JComboBox<>(new String[]{"Tất cả","Chưa đọc","Đã đọc"});
     private final JTextField kind=new JTextField(12);
-    private final Grid grid=new Grid(new String[]{"state","title","kind","createdAt","chatCount"},
-            "Trạng thái","Tiêu đề","Loại","Thời điểm","Số tin chat");
+    private final Grid grid=new Grid(new String[]{"title","createdAt"},"Tiêu đề","Thời gian");
     private final JButton next=button("Trang sau",()->load(true));
+    private final JButton openButton=button("Mở thông báo",this::open);
+    private final CardLayout cards=new CardLayout();
+    private final JPanel results=new JPanel(cards);
+    private final JLabel empty=new JLabel("",SwingConstants.CENTER);
     private final IntConsumer badge;
+    private final java.util.function.Consumer<JsonObject> navigate;
     private final JLabel count=new JLabel();
     private Long before;
     public InboxPanel(Caller caller,IntConsumer badge) {
-        super(caller,0,false);this.badge=badge;
+        this(caller,badge,null);
+    }
+    public InboxPanel(Caller caller,IntConsumer badge,java.util.function.Consumer<JsonObject> navigate) {
+        super(caller,0,false);this.badge=badge;this.navigate=navigate;
         count.setFont(vn.ktd.taskhub.client.AccountView.font(14,Font.BOLD));
         count.setForeground(Theme.PRIMARY_DARK);
         vn.ktd.taskhub.client.AccountView.styleComboBox(status);
         vn.ktd.taskhub.client.AccountView.input(kind);
         add(line(count,"Trạng thái",status,"Loại",kind,button("Lọc",this::refresh)),BorderLayout.NORTH);
-        add(grid);grid.onOpen(this::open);
-        add(line(button("Mở thông báo",this::open),button("Trang đầu",this::refresh),next),BorderLayout.SOUTH);
+        empty.setOpaque(true);empty.setBackground(Color.WHITE);empty.setForeground(Theme.MUTED);
+        results.add(grid,"list");results.add(empty,"empty");
+        add(results);grid.onOpen(this::open);
+        add(line(openButton,button("Trang đầu",this::refresh),next),BorderLayout.SOUTH);
+        openButton.setEnabled(false);
         next.setEnabled(false);
     }
     public void refresh(){load(false);}
@@ -35,8 +45,13 @@ public final class InboxPanel extends TeamPanel {
         caller.send("NOTIFICATION_LIST",d,r->{
             int unread=r.get("unreadCount").getAsInt();badge.accept(unread);count.setText("Chưa đọc: "+unread);
             var rows=r.getAsJsonArray("notifications");
-            for(var e:rows){var row=e.getAsJsonObject(); row.addProperty("state",row.get("isRead").getAsInt()==0?"Chưa đọc":"Đã đọc");}
             grid.showRows(rows);before=r.has("nextBeforeId")?r.get("nextBeforeId").getAsLong():null;next.setEnabled(before!=null);
+            if(rows.isEmpty()){
+                boolean filtered=!d.get("status").getAsString().equals("all")||!d.get("kind").getAsString().isBlank();
+                empty.setText(more?"Đã đến cuối danh sách thông báo.":filtered?"Không có thông báo khớp với bộ lọc.":"Bạn chưa có thông báo nào.");
+            }
+            cards.show(results,rows.isEmpty()?"empty":"list");
+            openButton.setEnabled(!rows.isEmpty());
         });
     }
     private void open(){
@@ -45,6 +60,8 @@ public final class InboxPanel extends TeamPanel {
         if(!row.get("lastMessageId").isJsonNull())d.add("seenMessageId",row.get("lastMessageId"));
         caller.send("NOTIFICATION_OPEN",d,r->{
             var n=r.getAsJsonObject("notification");refresh();
+            if(navigate!=null && isShowing()){navigate.accept(n);return;}
+            if(navigate!=null)return;
             String body=n.get("body").getAsString()+"\n\n"+val(n,"targetType")+" #"+val(n,"targetId");
             if(r.has("task")){
                 var t=r.getAsJsonObject("task");

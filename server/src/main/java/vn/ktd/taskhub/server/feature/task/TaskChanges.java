@@ -11,6 +11,8 @@ public final class TaskChanges {
         long group=q.id("groupId"),id=q.id("taskId");
         Sql.rows(q.db(),"SELECT group_id FROM student_groups WHERE group_id=? FOR UPDATE",group);
         q.role(group,true);
+        boolean descriptionOnly=action.equals("TASK_EDIT") && q.data().has("description")
+                && !q.data().has("title") && !q.data().has("priority");
         var rows=Sql.rows(q.db(),"""
             WITH RECURSIVE branch(id) AS (
                SELECT task_id FROM tasks WHERE task_id=? AND group_id=? AND deleted_at IS NULL
@@ -22,11 +24,17 @@ public final class TaskChanges {
         JsonObject old=null;
         for(var entry:rows){
             var t=entry.getAsJsonObject();
-            if(!t.get("task_status").getAsString().equals("not_started"))throw new IllegalArgumentException("TASK_CHANGED");
+            if(!descriptionOnly && !t.get("task_status").getAsString().equals("not_started"))throw new IllegalArgumentException("TASK_CHANGED");
             if(t.get("task_id").getAsLong()==id)old=t;
         }
         if(old==null||!old.get("version").getAsString().equals(q.field("version")))throw new IllegalArgumentException("TASK_CHANGED");
-        if(action.equals("TASK_EDIT")){
+        if(descriptionOnly){
+            if(!java.util.Set.of("not_started","in_progress").contains(old.get("task_status").getAsString()))
+                throw new IllegalArgumentException("TASK_CHANGED");
+            String description=q.field("description");
+            if(description.length()>5000)throw TeamRequest.invalid();
+            Sql.update(q.db(),"UPDATE tasks SET description=? WHERE task_id=?",description,id);
+        }else if(action.equals("TASK_EDIT")){
             String title=q.field("title"),description=q.field("description"),priority=q.field("priority");
             if(title.length()<3||title.length()>100||description.length()>5000||!java.util.Set.of("high","medium","low").contains(priority))
                 throw TeamRequest.invalid();

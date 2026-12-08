@@ -29,11 +29,18 @@ public final class ChatHistory extends JScrollPane {
     }
 
     public void append(String author, String time, String body, boolean mine) {
-        Color fill = mine ? Theme.PRIMARY_SOFT : Theme.SURFACE;
+        append(author, time, body, mine, false, null);
+    }
+
+    public void append(String author, String time, String body, boolean mine, boolean comment, JButton action) {
+        Color ink = comment && mine ? Color.WHITE : Theme.INK;
+        Color fill = comment ? (mine ? new Color(0x6534CF) : new Color(0xF1F2F4))
+                : (mine ? Theme.PRIMARY_SOFT : Theme.SURFACE);
+        if (comment) rows.setBackground(Color.WHITE);
         var bubble = Theme.rounded(fill, mine ? fill : Theme.LINE, 16);
         bubble.setLayout(new BorderLayout(0, Theme.SPACE_4));
         bubble.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
-        var caption = Theme.label(author, 13, Font.BOLD, Theme.INK);
+        var caption = Theme.label(author, 13, Font.BOLD, ink);
         caption.putClientProperty("html.disable", true);
         bubble.add(caption, BorderLayout.NORTH);
         var text = new JTextArea(body) {
@@ -49,9 +56,13 @@ public final class ChatHistory extends JScrollPane {
         text.setWrapStyleWord(true);
         text.setOpaque(false);
         text.setFont(Theme.font(15, Font.PLAIN));
-        text.setForeground(Theme.INK);
+        text.setForeground(ink);
         bubble.add(text);
-        bubble.add(Theme.label(time, 12, Font.PLAIN, Theme.MUTED), BorderLayout.SOUTH);
+        var footer = new JPanel(new BorderLayout(8, 0));
+        footer.setOpaque(false);
+        footer.add(Theme.label(time, 12, Font.PLAIN, comment && mine ? Color.WHITE : Theme.MUTED));
+        if (action != null) footer.add(action, BorderLayout.EAST);
+        bubble.add(footer, BorderLayout.SOUTH);
         var place = new GridBagConstraints();
         place.gridx = 0;
         place.gridy = count++;
